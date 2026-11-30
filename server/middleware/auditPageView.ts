@@ -24,9 +24,11 @@ type Subject = { subjectType: SubjectType; subjectId?: string }
 /**
  * Audits page views to HMPPS Audit.
  *
- * Emits PAGE_VIEW_ACCESS_ATTEMPT once the response closes – covering redirects, errors and
- * requests refused downstream by the role middleware – and PAGE_VIEW when a page renders
- * successfully.
+ * Emits VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT once the response closes – covering redirects, errors
+ * and requests refused downstream by the role middleware – and VIEW_PRISONER_PROPERTY_PAGE_SUCCESS
+ * when a page renders successfully.
+ *
+ * The event names are service-specific (VIEW_<SERVICE>_PAGE_*), as HMPPS Audit asked.
  *
  * Mount after authentication but before authorisation, so that refused requests are still
  * recorded as attempts.
@@ -85,7 +87,10 @@ function logPageView(auditService: AuditService, auditEvent: Express.Locals['aud
   // auditing must not be able to break page rendering, so never throw
   auditService
     .logAuditEvent(
-      { ...auditEvent, action: isAttempt ? 'PAGE_VIEW_ACCESS_ATTEMPT' : 'PAGE_VIEW' },
+      {
+        ...auditEvent,
+        action: isAttempt ? 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT' : 'VIEW_PRISONER_PROPERTY_PAGE_SUCCESS',
+      },
       { throwOnError: false, logOnError: true },
     )
     .catch(error => {
