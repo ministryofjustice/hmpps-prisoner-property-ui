@@ -74,8 +74,8 @@ describe('auditPageView', () => {
     await request(appWithAuditing()).get('/prisoner/A1234BC').expect(200).expect(renderedHtml)
 
     expect(loggedEvents()).toEqual([
-      { subject: forPrisoner, what: 'PAGE_VIEW' },
-      { subject: forPrisoner, what: 'PAGE_VIEW_ACCESS_ATTEMPT' },
+      { subject: forPrisoner, what: 'VIEW_PRISONER_PROPERTY_PAGE_SUCCESS' },
+      { subject: forPrisoner, what: 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT' },
     ])
   })
 
@@ -121,7 +121,7 @@ describe('auditPageView', () => {
   it('logs only an attempt when a request does not render a page', async () => {
     await request(appWithAuditing()).get('/prisoner/A1234BC/missing').expect(404)
 
-    expect(loggedEvents()).toEqual([{ subject: forPrisoner, what: 'PAGE_VIEW_ACCESS_ATTEMPT' }])
+    expect(loggedEvents()).toEqual([{ subject: forPrisoner, what: 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT' }])
   })
 
   it('does not audit the prisoner photo, which is embedded in the banner and in search results', async () => {

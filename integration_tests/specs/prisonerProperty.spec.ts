@@ -100,7 +100,7 @@ test.describe('Person property view', () => {
     const pageUrl = JSON.stringify({ pageUrl: '/prisoner/A1234BC' })
     expect(events.filter(event => event.details === pageUrl)).toEqual([
       {
-        what: 'PAGE_VIEW',
+        what: 'VIEW_PRISONER_PROPERTY_PAGE_SUCCESS',
         who: 'USER1',
         service: 'hmpps-prisoner-property-ui',
         subjectId: 'A1234BC',
@@ -108,7 +108,7 @@ test.describe('Person property view', () => {
         details: pageUrl,
       },
       {
-        what: 'PAGE_VIEW_ACCESS_ATTEMPT',
+        what: 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT',
         who: 'USER1',
         service: 'hmpps-prisoner-property-ui',
         subjectId: 'A1234BC',
