@@ -2423,7 +2423,7 @@ describe('Add container journey - steps', () => {
       expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
       expect(flashProvider).toHaveBeenCalledWith(
         'error',
-        expect.stringContaining('1 property container was added before this error'),
+        'A property container with this seal number already exists. Enter a different seal number. 1 property container was added before this error. The remaining containers are saved for retry.',
       )
 
       await enterDetails(agent, 'NEW').expect(302)
@@ -2452,6 +2452,65 @@ describe('Add container journey - steps', () => {
         user.username,
       )
       expect(prisonerPropertyService.receiveContainer).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [400, 'A storage location could not be used. Check the containers and try again.'],
+      [409, 'A property container with this seal number already exists. Enter a different seal number.'],
+    ])('shows the create error for new property when receipt is enabled (%s)', async (responseStatus, message) => {
+      prisonerPropertyService.findIncomingContainer.mockRejectedValue(notFound)
+      prisonerPropertyService.createContainer.mockRejectedValue({ responseStatus })
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await enterDetails(agent, 'NEW').expect(302)
+      await selectLocation(agent)
+      await confirm(agent).expect(302).expect('location', '/prisoner/A1234BC/add-container/details')
+      expect(flashProvider).toHaveBeenCalledWith('error', message)
+      expect(prisonerPropertyService.receiveContainer).not.toHaveBeenCalled()
+    })
+
+    it('propagates a create 404 instead of showing an incoming-container error', async () => {
+      prisonerPropertyService.findIncomingContainer.mockRejectedValue(notFound)
+      prisonerPropertyService.createContainer.mockRejectedValue({ responseStatus: 404 })
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await enterDetails(agent, 'NEW').expect(302)
+      await selectLocation(agent)
+      await confirm(agent).expect(500)
+      expect(prisonerPropertyService.receiveContainer).not.toHaveBeenCalled()
+    })
+
+    it('shows the receipt error when receipt fails after creating a container', async () => {
+      prisonerPropertyService.findIncomingContainer.mockImplementation(async (_prisonerNumber, _prisonId, seal) => {
+        if (seal === 'OLD123') return [incoming]
+        throw notFound
+      })
+      prisonerPropertyService.receiveContainer.mockRejectedValueOnce({ responseStatus: 404 })
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await agent
+        .post('/prisoner/A1234BC/add-container/details')
+        .type('form')
+        .send({
+          'containers[0][sealNumber]': 'NEW',
+          'containers[0][containerType]': 'STANDARD',
+          'containers[1][sealNumber]': 'OLD123',
+          'containers[1][containerType]': 'STANDARD',
+        })
+        .expect(302)
+      await selectLocation(agent)
+      await agent
+        .post('/prisoner/A1234BC/add-container/location/1')
+        .type('form')
+        .send({ internalLocationId: 'box2', locationName: 'Another store' })
+        .expect(302)
+      await confirm(agent).expect(302).expect('location', '/prisoner/A1234BC/add-container/details')
+      expect(flashProvider).toHaveBeenCalledWith(
+        'error',
+        "The incoming property container could not be found. Check this person's property and try again. 1 property container was added before this error. The remaining containers are saved for retry.",
+      )
+      expect(prisonerPropertyService.createContainer).toHaveBeenCalledTimes(1)
+      expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
     })
 
     it('clears the incoming ID when the current seal is changed to unmatched property', async () => {

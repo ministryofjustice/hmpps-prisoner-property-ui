@@ -600,7 +600,11 @@ export default function addContainerRoutes(services: Services, requireActivePris
             : ''
         const withPartialCompletion = (message: string) => `${message}${partialCompletion}`
         const status = (error as { responseStatus?: number }).responseStatus
-        if (config.receiveContainersEnabled && (status === 400 || status === 404 || status === 409)) {
+        // completedCount identifies the container whose write failed, even in a mixed batch.
+        if (
+          journey.containers[completedCount]?.incomingContainer &&
+          (status === 400 || status === 404 || status === 409)
+        ) {
           const errorMessages = {
             400: 'The property container details or storage location are invalid. Check the container details and select a storage location with space, then try again.',
             404: "The incoming property container could not be found. Check this person's property and try again.",

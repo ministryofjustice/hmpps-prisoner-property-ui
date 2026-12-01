@@ -152,7 +152,9 @@ change.
 Matches are recalculated on every details submission. Repeated current seals and repeated source IDs
 are rejected before confirmation. Mixed batches can create new property and receive existing property;
 each API call is still a separate transaction. Receipt errors return to details without creating a
-replacement container. The journey reads `config.receiveContainersEnabled` for the current mode and
+replacement container; create errors use the existing create-specific handling, including the duplicate
+seal message. In a partially completed batch, the error is based on the failed operation and completed
+containers are not retried. The journey reads `config.receiveContainersEnabled` for the current mode and
 records the mode used to resolve the draft in `receiveContainersEnabledAtResolution`. If the flag changes
 before confirmation, no writes are made: the user is returned to details to resolve the matches again.
 
