@@ -164,9 +164,9 @@ receipt at a different expected destination.
 The timeline supports the `RECEIVED` event introduced by
 [API PR #141](https://github.com/ministryofjustice/hmpps-prisoner-property-api/pull/141), using its event-time
 `sealNumber` and `fromPrisonName` for "Property container [Seal] confirmed as received from [sending
-establishment]". Linked `CREATED_SEALED` events use this wording only if the API supplies the sending
-establishment; older events retain their existing wording. When `relatedContainerSealNumber` supplies
-a different previous seal, receipt wording adds ", previously recorded with seal number [old seal]."
+establishment]". Linked `CREATED_SEALED` events use added-to-storage wording and name the previous seal
+when available. When `relatedContainerSealNumber` supplies a different previous seal for a `RECEIVED`
+event, receipt wording adds ", previously recorded with seal number [old seal]."
 
 ### The establishment list
 

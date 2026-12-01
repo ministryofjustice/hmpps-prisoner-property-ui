@@ -56,7 +56,7 @@ describe('eventTitle', () => {
     expect(eventTitle(archived, 'MISSING-1234')).toBe('Legacy property record archived following DPS migration')
   })
 
-  it('titles a linked creation as received when the sending prison is available', () => {
+  it('titles a linked creation as added to storage', () => {
     expect(
       eventTitle(
         event({
@@ -66,10 +66,7 @@ describe('eventTitle', () => {
         }),
         'NEW123',
       ),
-    ).toBe('Confirmed as received')
-    expect(eventTitle(event({ eventType: 'CREATED_SEALED', relatedContainerSealNumber: 'OLD123' }), 'NEW123')).toBe(
-      'Added to storage',
-    )
+    ).toBe('Added to storage')
   })
 })
 
@@ -131,7 +128,7 @@ describe('eventDescription', () => {
     ).toBe('Added to storage with seal number 124744/2. Matched to previous seal number 124744.')
   })
 
-  it('includes the sending establishment and both seals for a linked creation', () => {
+  it('describes a linked creation as added to storage even if a sending prison name is present', () => {
     expect(
       eventDescription(
         event({
@@ -141,22 +138,7 @@ describe('eventDescription', () => {
           fromPrisonName: 'Leeds (HMP)',
         }),
       ),
-    ).toBe(
-      'Confirmed as received from Leeds (HMP). Added to storage with seal number NEW123. Previously recorded with seal number OLD123.',
-    )
-  })
-
-  it('does not repeat the previous-seal clause when the seal did not change', () => {
-    expect(
-      eventDescription(
-        event({
-          eventType: 'CREATED_SEALED',
-          sealNumber: 'OLD123',
-          relatedContainerSealNumber: 'old123',
-          fromPrisonName: 'Leeds (HMP)',
-        }),
-      ),
-    ).toBe('Confirmed as received from Leeds (HMP). Added to storage with seal number OLD123.')
+    ).toBe('Added to storage with seal number NEW123. Matched to previous seal number OLD123.')
   })
 
   it('describes a placeholder seal as no seal at all', () => {

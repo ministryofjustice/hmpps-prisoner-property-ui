@@ -63,9 +63,6 @@ const timelineTitle = (item: PrisonerTimelineItem): string => {
 
   switch (item.eventType) {
     case 'CREATED_SEALED':
-      if (relatedSeal && item.fromPrisonName) {
-        return receiptTitle
-      }
       // A related seal here means the container was logged as property arriving on transfer and matched to
       // the record it was held under at the sending prison.
       return relatedSeal

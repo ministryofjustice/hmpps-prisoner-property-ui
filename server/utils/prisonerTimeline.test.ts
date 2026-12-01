@@ -68,15 +68,15 @@ describe('buildPrisonerTimeline', () => {
     )
   })
 
-  it('uses receipt wording for linked creation events when the API supplies the sending establishment', () => {
+  it('uses added-to-storage wording for linked creation events even if a sending prison name is present', () => {
     expect(titleFor('CREATED_SEALED', { relatedContainerSealNumber: 'OLD', fromPrisonName: 'Brixton (HMP)' })).toBe(
-      'Property container SN880032 confirmed as received from Brixton (HMP), previously recorded with seal number OLD.',
+      'Property container SN880032 added to storage at Leeds (HMP), matched to previous seal number OLD',
     )
   })
 
-  it.each(['RECEIVED', 'CREATED_SEALED'] as const)('shows both seals and the sending prison for %s', eventType => {
+  it('shows both seals and the sending prison for a receipt', () => {
     expect(
-      titleFor(eventType, {
+      titleFor('RECEIVED', {
         sealNumber: 'NEW123',
         relatedContainerSealNumber: 'OLD123',
         fromPrisonName: 'Leeds (HMP)',
