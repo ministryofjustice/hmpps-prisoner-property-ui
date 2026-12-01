@@ -186,14 +186,11 @@ test.describe('Add a property container', () => {
       has: page.locator('.govuk-summary-list__key', { hasText: 'Incoming property' }),
     })
     await expect(checkPage.containerSummary).toContainText('INCOMING1')
-    await expect(incomingRow.locator('.govuk-summary-list__value')).toHaveText('Matched to property at Leeds (HMP)')
+    await expect(incomingRow.locator('.govuk-summary-list__value')).toHaveText(
+      'Matched to property due in from Leeds (HMP)',
+    )
     await expect(checkPage.containerSummary.getByText('Previous seal number', { exact: true })).toHaveCount(0)
-    await expect(page.getByTestId('receipt-warning-0')).toContainText(
-      'Only continue if you have physically verified that the seal matches the container received.',
-    )
-    await expect(page.getByTestId('receipt-warning-0')).not.toContainText(
-      'Only continue if you have confirmed that this is the same property container.',
-    )
+    await expect(page.getByTestId('receipt-warning-0')).toHaveCount(0)
     await expect(page.getByRole('checkbox')).toHaveCount(0)
 
     await prisonerPropertyApi.stubGetPropertyForPrisoner({
@@ -302,6 +299,10 @@ test.describe('Add a property container', () => {
       prisonId: 'LEI',
       prisonName: 'Leeds (HMP)',
       currentSealNumber: 'OLD123',
+      currentStatus: 'TRANSFER',
+      removalOutcome: 'TRANSFERRED',
+      receivingPrisonId: 'IWI',
+      prisonerCurrentPrisonId: null,
       containerType: 'VALUABLES',
       proposedDisposalDate: '2099-01-01',
     }
@@ -465,13 +466,13 @@ test.describe('Add a property container', () => {
     const locationPage = await AddContainerLocationPage.verifyOnPage(page)
     await locationPage.selectFirstLocation()
     const checkPage = await AddContainerCheckAnswersPage.verifyOnPage(page)
-    await expect(checkPage.containerSummary).toContainText('Matched to property at Leeds (HMP)')
+    await expect(checkPage.containerSummary).toContainText('Matched to property due in from Leeds (HMP)')
 
     await page.getByTestId('change-0').click()
     await expect(page.locator('#containers-0-previousSealNumber')).toBeEmpty()
     await detailsPage.completeWith({ seal: 'INCOMING2', type: 'Standard' })
     await AddContainerCheckAnswersPage.verifyOnPage(page)
-    await expect(checkPage.containerSummary).toContainText('Matched to property at Brixton (HMP)')
+    await expect(checkPage.containerSummary).toContainText('Matched to property due in from Brixton (HMP)')
     await expect(checkPage.containerSummary).not.toContainText('Leeds')
 
     await page.getByTestId('change-0').click()

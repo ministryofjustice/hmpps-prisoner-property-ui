@@ -137,15 +137,18 @@ Confirmation sends `prisonerNumber`, `receivingPrisonId`, the current seal and d
 `INCOMING_CONTAINER_NOT_FOUND` for a current seal takes the ordinary create path. A missing explicit
 previous seal produces a field error; other lookup failures propagate without falling back to create.
 
-If the matched source container's status is not `TRANSFER` ("Transferred out"), the check-answers page
-describes the match as property at the source prison and warns that receiving it will transfer ownership.
-Without a warning, the match is described as property due in from the source prison. The instruction
+If a matched source container is not in the person's "Property due to be transferred in" list, the
+check-answers page describes it as property at the source prison and warns that receiving it will transfer
+ownership. The list is recalculated from the property loaded for the current request; a match missing from
+that list also shows the warning. Without a warning, the match is described as property due in from the
+source prison. The list includes active property held elsewhere, regardless of its status or
+receiving-prison flag, and unreconciled transfers addressed to this prison or the prison where the person
+is now, provided the person is shown as being at this prison. The instruction
 distinguishes a current-seal match (physically verify the seal) from a previous-seal match (confirm it is
 the same container), displaying only the applicable instruction. This warning is informational and does not
 require a checkbox acknowledgement. It uses the source status returned by the lookup, not the "Stored"
-status shown for the destination on check answers. A source already marked `TRANSFER` does not show this
-warning. Active property still shows the warning even when
-listed as due for transfer in or flagged with this prison as its destination. The history remains the
+status shown for the destination on check answers. A transferred-out container can still show the warning
+if it is not due in under that check. The history remains the
 API's standard `RECEIVED` event; recording the additional confirmation context requires a separate API
 change.
 

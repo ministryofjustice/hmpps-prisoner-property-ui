@@ -2179,55 +2179,64 @@ describe('Add container journey - steps', () => {
       },
     )
 
-    it.each([null, 'IWI'])(
-      'warns when a stored current-seal match has not been transferred out (%s)',
-      async receivingPrisonId => {
-        prisonerPropertyService.findIncomingContainer.mockResolvedValue([
-          { ...incoming, currentStatus: 'STORED', removalOutcome: null, receivingPrisonId },
-        ])
-        const agent = request.agent(manageApp())
-        await startJourney(agent)
-        await enterDetails(agent).expect(302)
-        await selectLocation(agent)
-        await agent
-          .get('/prisoner/A1234BC/add-container/check')
-          .expect(200)
-          .expect(res => {
-            expect(res.text).toContain('recorded as Stored')
-            expect(res.text).toContain(
-              'Only continue if you have physically verified that the seal matches the container received.',
-            )
-            expect(res.text).not.toContain(
-              'Only continue if you have confirmed that this is the same property container.',
-            )
-            expect(res.text).toContain('Stored.<br/><br/>Only continue')
-            expect(res.text).toContain('container received.<br/><br/>Continuing will transfer')
-            expect(res.text).toContain('transfer the container from Leeds (HMP) to Moorland (HMP & YOI)')
-            expect(res.text).not.toContain('type="checkbox"')
-          })
+    it.each([null, 'IWI'])('warns when a current-seal match is not due in (%s)', async receivingPrisonId => {
+      const matched: PrisonerPropertyContainer = {
+        ...incoming,
+        removalOutcome: 'TRANSFERRED',
+        receivingPrisonId,
+        prisonerCurrentPrisonId: null,
+      }
+      prisonerPropertyService.findIncomingContainer.mockResolvedValue([matched])
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), matched])
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await enterDetails(agent).expect(302)
+      await selectLocation(agent)
+      await agent
+        .get('/prisoner/A1234BC/add-container/check')
+        .expect(200)
+        .expect(res => {
+          expect(res.text).toContain('recorded as Transferred out')
+          expect(res.text).toContain(
+            'Only continue if you have physically verified that the seal matches the container received.',
+          )
+          expect(res.text).not.toContain(
+            'Only continue if you have confirmed that this is the same property container.',
+          )
+          expect(res.text).toContain('Transferred out.<br/><br/>Only continue')
+          expect(res.text).toContain('container received.<br/><br/>Continuing will transfer')
+          expect(res.text).toContain('transfer the container from Leeds (HMP) to Moorland (HMP & YOI)')
+          expect(res.text).not.toContain('type="checkbox"')
+        })
 
-        await confirm(agent).expect(302).expect('location', '/prisoner/A1234BC')
-        expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
-      },
-    )
+      await confirm(agent).expect(302).expect('location', '/prisoner/A1234BC')
+      expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
+    })
 
     it.each([
-      ['STORED', undefined],
-      ['STORED', 'OLD123'],
-      ['DUE_FOR_TRANSFER_OUT', undefined],
-      ['DUE_FOR_TRANSFER_OUT', 'OLD123'],
-      ['DUE_FOR_RETURN', undefined],
-      ['DUE_FOR_RETURN', 'OLD123'],
-      ['DISPOSAL_REQUIRED', undefined],
-      ['DISPOSAL_REQUIRED', 'OLD123'],
-      ['REVIEW_REQUIRED', undefined],
-      ['REVIEW_REQUIRED', 'OLD123'],
+      ['STORED', undefined, 'MDI'],
+      ['STORED', 'OLD123', 'MDI'],
+      ['STORED', undefined, null],
+      ['STORED', 'OLD123', 'IWI'],
+      ['DUE_FOR_TRANSFER_OUT', undefined, 'MDI'],
+      ['DUE_FOR_TRANSFER_OUT', 'OLD123', 'MDI'],
+      ['DUE_FOR_RETURN', undefined, 'MDI'],
+      ['DUE_FOR_RETURN', 'OLD123', 'MDI'],
+      ['DISPOSAL_REQUIRED', undefined, 'MDI'],
+      ['DISPOSAL_REQUIRED', 'OLD123', 'MDI'],
+      ['REVIEW_REQUIRED', undefined, 'MDI'],
+      ['REVIEW_REQUIRED', 'OLD123', 'MDI'],
     ] as const)(
-      'warns for active incoming property even when flagged for this prison (%s, previous seal %s)',
-      async (currentStatus, previousSeal) => {
-        prisonerPropertyService.findIncomingContainer.mockResolvedValue([
-          { ...incoming, currentStatus, removalOutcome: null, receivingPrisonId: 'MDI' },
-        ])
+      'does not warn for active property held elsewhere (%s, previous seal %s, receiving prison %s)',
+      async (currentStatus, previousSeal, receivingPrisonId) => {
+        const matched: PrisonerPropertyContainer = {
+          ...incoming,
+          currentStatus,
+          removalOutcome: null,
+          receivingPrisonId,
+        }
+        prisonerPropertyService.findIncomingContainer.mockResolvedValue([matched])
+        prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), matched])
         const agent = request.agent(manageApp())
         await startJourney(agent)
         await enterDetails(agent, previousSeal ? 'NEW123' : 'OLD123', previousSeal).expect(302)
@@ -2236,15 +2245,8 @@ describe('Add container journey - steps', () => {
           .get('/prisoner/A1234BC/add-container/check')
           .expect(200)
           .expect(res => {
-            expect(res.text).toContain('Matched to property at Leeds (HMP)')
-            expect(res.text).not.toContain('Matched to property due in from Leeds (HMP)')
-            expect(res.text).toContain('data-qa="receipt-warning-0"')
-            const currentSealInstruction =
-              'Only continue if you have physically verified that the seal matches the container received.'
-            const previousSealInstruction =
-              'Only continue if you have confirmed that this is the same property container.'
-            expect(res.text).toContain(previousSeal ? previousSealInstruction : currentSealInstruction)
-            expect(res.text).not.toContain(previousSeal ? currentSealInstruction : previousSealInstruction)
+            expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
+            expect(res.text).not.toContain('data-qa="receipt-warning-0"')
           })
         await confirm(agent).expect(302).expect('location', '/prisoner/A1234BC')
         expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
@@ -2252,9 +2254,14 @@ describe('Add container journey - steps', () => {
     )
 
     it('looks up an explicit previous seal and receives with the new seal', async () => {
-      prisonerPropertyService.findIncomingContainer.mockResolvedValue([
-        { ...incoming, currentStatus: 'DUE_FOR_TRANSFER_OUT', removalOutcome: null },
-      ])
+      const matched: PrisonerPropertyContainer = {
+        ...incoming,
+        removalOutcome: 'TRANSFERRED',
+        receivingPrisonId: 'IWI',
+        prisonerCurrentPrisonId: null,
+      }
+      prisonerPropertyService.findIncomingContainer.mockResolvedValue([matched])
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), matched])
       const agent = request.agent(manageApp())
       await startJourney(agent)
       await enterDetails(agent, 'NEW123', 'OLD123').expect(302)
@@ -2267,7 +2274,7 @@ describe('Add container journey - steps', () => {
           expect(res.text).toContain('Matched to property at Leeds (HMP)')
           expect(res.text).toContain('Only continue if you have confirmed that this is the same property container.')
           expect(res.text).not.toContain('physically verified that the seal matches')
-          expect(res.text).toContain('Due for transfer out.<br/><br/>Only continue')
+          expect(res.text).toContain('Transferred out.<br/><br/>Only continue')
           expect(res.text).toContain('same property container.<br/><br/>Continuing will transfer')
           expect(res.text).not.toContain('type="checkbox"')
         })
@@ -2292,14 +2299,14 @@ describe('Add container journey - steps', () => {
       ['IWI', undefined],
       ['IWI', 'OLD123'],
     ])('does not warn for transferred-out property (%s, previous seal %s)', async (receivingPrisonId, previousSeal) => {
-      prisonerPropertyService.findIncomingContainer.mockResolvedValue([
-        {
-          ...incoming,
-          removalOutcome: 'TRANSFERRED',
-          receivingPrisonId,
-          prisonerCurrentPrisonId: 'MDI',
-        },
-      ])
+      const matched: PrisonerPropertyContainer = {
+        ...incoming,
+        removalOutcome: 'TRANSFERRED',
+        receivingPrisonId,
+        prisonerCurrentPrisonId: 'MDI',
+      }
+      prisonerPropertyService.findIncomingContainer.mockResolvedValue([matched])
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), matched])
       const agent = request.agent(manageApp())
       await startJourney(agent)
       await enterDetails(agent, previousSeal ? 'NEW123' : 'OLD123', previousSeal).expect(302)
@@ -2310,6 +2317,43 @@ describe('Add container journey - steps', () => {
         .expect(res => {
           expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
           expect(res.text).not.toContain('data-qa="receipt-warning-0"')
+        })
+    })
+
+    it('warns if the selected match is no longer in the due-in list at check answers', async () => {
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await enterDetails(agent).expect(302)
+      await selectLocation(agent)
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({})])
+      await agent
+        .get('/prisoner/A1234BC/add-container/check')
+        .expect(200)
+        .expect(res => {
+          expect(res.text).toContain('Matched to property at Leeds (HMP)')
+          expect(res.text).toContain('data-qa="receipt-warning-0"')
+        })
+    })
+
+    it('warns if the person-property view has no due-in list while the person is in transit', async () => {
+      const matched: PrisonerPropertyContainer = {
+        ...incoming,
+        currentStatus: 'STORED',
+        removalOutcome: null,
+        prisonerCurrentPrisonId: 'TRN',
+      }
+      prisonerPropertyService.findIncomingContainer.mockResolvedValue([matched])
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), matched])
+      const agent = request.agent(manageApp())
+      await startJourney(agent)
+      await enterDetails(agent).expect(302)
+      await selectLocation(agent)
+      await agent
+        .get('/prisoner/A1234BC/add-container/check')
+        .expect(200)
+        .expect(res => {
+          expect(res.text).toContain('data-qa="receipt-warning-0"')
+          expect(res.text).toContain('recorded as Stored')
         })
     })
 
@@ -2552,6 +2596,7 @@ describe('Add container journey - steps', () => {
     it('lets staff choose among matching incoming containers', async () => {
       const other = { ...incoming, id: 'incoming-2', prisonName: 'Brixton (HMP)', containerType: 'STANDARD' as const }
       prisonerPropertyService.findIncomingContainer.mockResolvedValue([incoming, other])
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({}), incoming, other])
       const agent = request.agent(manageApp())
       await startJourney(agent)
       await enterDetails(agent)

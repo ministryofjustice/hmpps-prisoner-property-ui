@@ -10,6 +10,7 @@ import {
   statusTag,
 } from '../../utils/propertyList'
 import { formatDateTime } from '../../utils/utils'
+import { buildPersonPropertyView } from '../../utils/personProperty'
 import type { PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import {
   errorCodeOf,
@@ -500,6 +501,13 @@ export default function addContainerRoutes(services: Services, requireActivePris
         return res.redirect(nextStepUrl(ctx.prisonerNumber, missing))
       }
 
+      const property = res.locals.prisonerAccess!.containers
+      const { dueToTransferIn } = buildPersonPropertyView(
+        property,
+        ctx.activeCaseloadId,
+        property[0]?.prisonerMovementStatus,
+      )
+      const dueInIds = new Set(dueToTransferIn.map(row => row.container.id))
       const { username } = res.locals.user
       return res.render('pages/addContainer/checkAnswers', {
         prisonerNumber: ctx.prisonerNumber,
@@ -512,7 +520,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
           automaticMatch: c.automaticMatch,
           incomingContainer: c.incomingContainer,
           receiptWarning:
-            c.incomingContainer && c.incomingContainer.currentStatus !== 'TRANSFER'
+            c.incomingContainer && !dueInIds.has(c.incomingContainer.id)
               ? {
                   sourcePrisonName: c.incomingContainer.prisonName,
                   sourceStatus: statusTag(c.incomingContainer.currentStatus).text,
