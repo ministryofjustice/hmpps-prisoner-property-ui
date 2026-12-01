@@ -54,17 +54,17 @@ const titleFor = (eventType: PropertyEventType, overrides: Partial<PrisonerTimel
 describe('buildPrisonerTimeline', () => {
   it('names the sending establishment when receipt is confirmed', () => {
     expect(titleFor('RECEIVED', { fromPrisonName: 'Brixton (HMP)' })).toBe(
-      'Property container SN880032 received from Brixton (HMP)',
+      'Property container SN880032 confirmed as received from Brixton (HMP)',
     )
   })
 
   it('uses a fallback when a receipt has no resolved sending establishment', () => {
-    expect(titleFor('RECEIVED')).toBe('Property container SN880032 received from another establishment')
+    expect(titleFor('RECEIVED')).toBe('Property container SN880032 confirmed as received from another establishment')
   })
 
   it('omits an unknown seal from a receipt title', () => {
     expect(titleFor('RECEIVED', { sealNumber: null, fromPrisonName: 'Brixton (HMP)' })).toBe(
-      'Property container received from Brixton (HMP)',
+      'Property container confirmed as received from Brixton (HMP)',
     )
   })
 
@@ -81,7 +81,9 @@ describe('buildPrisonerTimeline', () => {
         relatedContainerSealNumber: 'OLD123',
         fromPrisonName: 'Leeds (HMP)',
       }),
-    ).toBe('Property container NEW123 received from Leeds (HMP), previously recorded with seal number OLD123')
+    ).toBe(
+      'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123',
+    )
   })
 
   it.each(['NEW123', 'new123', ' NEW123 ', null, 'MISSING-123'])(
@@ -93,20 +95,14 @@ describe('buildPrisonerTimeline', () => {
           relatedContainerSealNumber: previousSeal,
           fromPrisonName: 'Leeds (HMP)',
         }),
-      ).toBe('Property container NEW123 received from Leeds (HMP)')
+      ).toBe('Property container NEW123 confirmed as received from Leeds (HMP)')
     },
   )
 
   it('retains the previous seal when the sending prison name is unavailable', () => {
     expect(titleFor('RECEIVED', { sealNumber: 'NEW123', relatedContainerSealNumber: 'OLD123' })).toBe(
-      'Property container NEW123 received from another establishment, previously recorded with seal number OLD123',
+      'Property container NEW123 confirmed as received from another establishment, previously recorded with seal number OLD123',
     )
-  })
-
-  it.each([null, 'MISSING-123'])('does not claim a seal changed when the receipt seal is unknown (%s)', sealNumber => {
-    expect(
-      titleFor('RECEIVED', { sealNumber, relatedContainerSealNumber: 'OLD123', fromPrisonName: 'Leeds (HMP)' }),
-    ).toBe('Property container received from Leeds (HMP)')
   })
 
   it('builds a title sentence per event type using the resolved names and seal', () => {

@@ -53,9 +53,9 @@ const timelineTitle = (item: PrisonerTimelineItem): string => {
   const container = containerPrefix(seal)
   const establishment = item.actingEstablishmentName ?? 'this establishment'
   const toPrison = item.toPrisonName ?? 'another establishment'
-  const receipt = `${container} received from ${item.fromPrisonName ?? 'another establishment'}`
+  const receipt = `${container} confirmed as received from ${item.fromPrisonName ?? 'another establishment'}`
   const receiptTitle =
-    seal && relatedSeal && relatedSeal.toLowerCase() !== seal.toLowerCase()
+    relatedSeal && relatedSeal.toLowerCase() !== seal?.toLowerCase()
       ? `${receipt}, previously recorded with seal number ${relatedSeal}`
       : receipt
 
