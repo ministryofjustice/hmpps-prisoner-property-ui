@@ -2233,7 +2233,8 @@ describe('Add container journey - steps', () => {
           .get('/prisoner/A1234BC/add-container/check')
           .expect(200)
           .expect(res => {
-            expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
+            expect(res.text).toContain('Matched to property at Leeds (HMP)')
+            expect(res.text).not.toContain('Matched to property due in from Leeds (HMP)')
             expect(res.text).toContain('data-qa="receipt-warning-0"')
             const currentSealInstruction =
               'Only continue if you have physically verified that the seal matches the container received.'
@@ -2260,7 +2261,7 @@ describe('Add container journey - steps', () => {
         .expect(200)
         .expect(res => {
           expect(res.text).toContain('Previous seal number')
-          expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
+          expect(res.text).toContain('Matched to property at Leeds (HMP)')
           expect(res.text).toContain('Only continue if you have confirmed that this is the same property container.')
           expect(res.text).not.toContain('physically verified that the seal matches')
           expect(res.text).toContain('Due for transfer out.<br/><br/>Only continue')
@@ -2304,6 +2305,7 @@ describe('Add container journey - steps', () => {
         .get('/prisoner/A1234BC/add-container/check')
         .expect(200)
         .expect(res => {
+          expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
           expect(res.text).not.toContain('data-qa="receipt-warning-0"')
         })
     })

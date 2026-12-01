@@ -137,9 +137,10 @@ Confirmation sends `prisonerNumber`, `receivingPrisonId`, the current seal and d
 previous seal produces a field error; other lookup failures propagate without falling back to create.
 
 If the matched source container's status is not `TRANSFER` ("Transferred out"), the check-answers page
-warns that receiving it will transfer ownership from the sending prison. The instruction distinguishes a
-current-seal match (physically verify the seal) from a previous-seal match (confirm it is the same
-container), displaying only the applicable instruction. This warning is informational and does not
+describes the match as property at the source prison and warns that receiving it will transfer ownership.
+Without a warning, the match is described as property due in from the source prison. The instruction
+distinguishes a current-seal match (physically verify the seal) from a previous-seal match (confirm it is
+the same container), displaying only the applicable instruction. This warning is informational and does not
 require a checkbox acknowledgement. It uses the source status returned by the lookup, not the "Stored"
 status shown for the destination on check answers. A source already marked `TRANSFER` does not show this
 warning. Active property still shows the warning even when
