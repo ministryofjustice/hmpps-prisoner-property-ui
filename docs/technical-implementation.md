@@ -128,8 +128,9 @@ is checked against a fresh lookup on submission. A match is saved separately fro
 the existing container ID and the API's eligibility decision. An automatic current-seal match never
 populates the optional previous-seal answer; editing the seal triggers a new lookup.
 'Check your answers' names the sending establishment and shows its existing property type and disposal
-date; those values are retained, not updated by receipt. Storage choices use the source's type, so
-incoming excess property still chooses between an internal location and Branston.
+date. It explains that those values are retained instead of the answers entered on the details page.
+Storage choices use the source's type, so incoming excess property still chooses between an internal
+location and Branston.
 
 Confirmation sends `prisonerNumber`, `receivingPrisonId`, the current seal and destination location to
 `POST /property-containers/{id}/receive`. This preserves the container ID and history. Only a `404` with

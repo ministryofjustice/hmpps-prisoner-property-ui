@@ -2156,6 +2156,9 @@ describe('Add container journey - steps', () => {
             expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
             expect(res.text).toContain('Valuables')
             expect(res.text).toContain('1 January 2099')
+            expect(res.text).toContain(
+              'The property type and disposal date shown are from the existing container record and will be retained. Any values you entered for these have not been used.',
+            )
             expect(res.text).not.toContain('Previous seal number')
             expect(res.text).not.toContain('data-qa="receipt-warning-0"')
           })
@@ -2375,6 +2378,13 @@ describe('Add container journey - steps', () => {
         .type('form')
         .send({ internalLocationId: 'box2', locationName: 'Another store' })
         .expect(302)
+      await agent
+        .get('/prisoner/A1234BC/add-container/check')
+        .expect(200)
+        .expect(res => {
+          expect(res.text).toContain('data-qa="retained-details-0"')
+          expect(res.text).not.toContain('data-qa="retained-details-1"')
+        })
       await confirm(agent).expect(302)
       expect(prisonerPropertyService.receiveContainer).toHaveBeenCalledTimes(1)
       expect(prisonerPropertyService.createContainer).toHaveBeenCalledTimes(1)
@@ -2920,6 +2930,7 @@ describe('Add container journey - steps', () => {
         .expect(res => {
           expect(res.text).toContain('Matched to property due in from Leeds (HMP)')
           expect(res.text).not.toContain('Previous seal number')
+          expect(res.text).not.toContain('data-qa="retained-details-0"')
         })
       await agent.post('/prisoner/A1234BC/add-container/confirm').type('form').send({}).expect(302)
 

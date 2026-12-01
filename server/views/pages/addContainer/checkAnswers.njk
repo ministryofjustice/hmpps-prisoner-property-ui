@@ -70,6 +70,10 @@
         ])
       }) }}
 
+      {% if container.incomingContainer %}
+        <p class="govuk-body" data-qa="retained-details-{{ container.index }}">The property type and disposal date shown are from the existing container record and will be retained. Any values you entered for these have not been used.</p>
+      {% endif %}
+
       {% if container.receiptWarning %}
         {% if container.previousSealNumber %}
           {% set verification = "Only continue if you have confirmed that this is the same property container." %}

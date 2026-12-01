@@ -90,6 +90,7 @@ test.describe('Add a property container', () => {
     const checkPage = await AddContainerCheckAnswersPage.verifyOnPage(page)
     await expect(checkPage.heading).toHaveText('Check your answers before adding the property container')
     await expect(checkPage.containerSummary.first()).toContainText('SN9')
+    await expect(page.getByTestId('retained-details-0')).toHaveCount(0)
     await expect(checkPage.confirm).toHaveText('Add property container')
     await checkPage.confirm.click()
 
@@ -315,6 +316,9 @@ test.describe('Add a property container', () => {
     const detailsPage = await AddContainerDetailsPage.verifyOnPage(page)
     await detailsPage.fillContainer(0, { seal: 'NEW123', type: 'Standard' })
     await page.locator('#containers-0-previousSealNumber').fill('OLD123')
+    await page.getByLabel('Day').fill('1')
+    await page.getByLabel('Month').fill('2')
+    await page.getByLabel('Year').fill('2098')
     await detailsPage.saveAndContinue()
     const locationPage = await AddContainerLocationPage.verifyOnPage(page)
     await locationPage.selectFirstLocation()
@@ -322,6 +326,10 @@ test.describe('Add a property container', () => {
     await expect(checkPage.containerSummary).toContainText('Matched to property at Leeds (HMP)')
     await expect(checkPage.containerSummary).toContainText('Valuables')
     await expect(checkPage.containerSummary).toContainText('1 January 2099')
+    await expect(checkPage.containerSummary).not.toContainText('1 February 2098')
+    await expect(page.getByTestId('retained-details-0')).toHaveText(
+      'The property type and disposal date shown are from the existing container record and will be retained. Any values you entered for these have not been used.',
+    )
     await expect(checkPage.containerSummary).toContainText('OLD123')
     await expect(checkPage.containerSummary).toContainText('NEW123')
     await expect(page.getByTestId('receipt-warning-0')).toContainText(
