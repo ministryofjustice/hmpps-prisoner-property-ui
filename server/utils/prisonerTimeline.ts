@@ -56,7 +56,7 @@ const timelineTitle = (item: PrisonerTimelineItem): string => {
   const receipt = `${container} confirmed as received from ${item.fromPrisonName ?? 'another establishment'}`
   const receiptTitle =
     relatedSeal && relatedSeal.toLowerCase() !== seal?.toLowerCase()
-      ? `${receipt}, previously recorded with seal number ${relatedSeal}.`
+      ? `${receipt}, previously recorded with seal number ${relatedSeal}`
       : receipt
 
   if (isLegacyArchive(item)) return legacyArchiveTitle(seal)

@@ -82,7 +82,7 @@ describe('buildPrisonerTimeline', () => {
         fromPrisonName: 'Leeds (HMP)',
       }),
     ).toBe(
-      'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123.',
+      'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123',
     )
   })
 
@@ -101,7 +101,7 @@ describe('buildPrisonerTimeline', () => {
 
   it('retains the previous seal when the sending prison name is unavailable', () => {
     expect(titleFor('RECEIVED', { sealNumber: 'NEW123', relatedContainerSealNumber: 'OLD123' })).toBe(
-      'Property container NEW123 confirmed as received from another establishment, previously recorded with seal number OLD123.',
+      'Property container NEW123 confirmed as received from another establishment, previously recorded with seal number OLD123',
     )
   })
 

@@ -129,7 +129,7 @@ test.describe('Property history timeline', () => {
       await page.goto('/prisoner/A1234BC/history')
       const historyPage = await PropertyHistoryPage.verifyOnPage(page)
       await expect(historyPage.timeline).toContainText(
-        'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123.',
+        'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123',
       )
       await expect(historyPage.timeline).toContainText('by John Doe, Moorland (HMP & YOI)')
       await expect(historyPage.timeline).not.toContainText('added to storage')

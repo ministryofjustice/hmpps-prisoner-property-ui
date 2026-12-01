@@ -166,7 +166,7 @@ The timeline supports the `RECEIVED` event introduced by
 `sealNumber` and `fromPrisonName` for "Property container [Seal] confirmed as received from [sending
 establishment]". Linked `CREATED_SEALED` events use added-to-storage wording and name the previous seal
 when available. When `relatedContainerSealNumber` supplies a different previous seal for a `RECEIVED`
-event, receipt wording adds ", previously recorded with seal number [old seal]."
+event, receipt wording adds ", previously recorded with seal number [old seal]".
 
 ### The establishment list
 
