@@ -166,7 +166,7 @@ test.describe('Add a property container', () => {
     }
     await prisonerPropertyApi.stubGetPropertyForPrisoner({ containers: [incoming], priority: 2 })
     await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
-    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'INCOMING1', container: incoming })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'INCOMING1', containers: [incoming] })
     await prisonerPropertyApi.stubReceiveContainer({ container: received })
 
     await page.goto('/prisoner/A1234BC')
@@ -189,6 +189,13 @@ test.describe('Add a property container', () => {
       'Matched to property due in from Leeds (HMP)',
     )
     await expect(checkPage.containerSummary.getByText('Previous seal number', { exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('receipt-warning-0')).toContainText(
+      'Only continue if you have physically verified that the seal matches the container received.',
+    )
+    await expect(page.getByTestId('receipt-warning-0')).not.toContainText(
+      'Only continue if you have confirmed that this is the same property container.',
+    )
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
 
     await prisonerPropertyApi.stubGetPropertyForPrisoner({
       containers: [received, { ...incoming, removalOutcome: 'TRANSFERRED', receivingPrisonId: null }],
@@ -240,7 +247,7 @@ test.describe('Add a property container', () => {
     }
     await prisonerPropertyApi.stubGetPropertyForPrisoner({ containers: [incoming], priority: 2 })
     await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
-    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'incoming1', container: incoming })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'incoming1', containers: [incoming] })
     await prisonerPropertyApi.stubReceiveContainer({ container: received })
 
     await page.goto('/prisoner/A1234BC')
@@ -262,6 +269,7 @@ test.describe('Add a property container', () => {
     await expect(incomingRow.locator('.govuk-summary-list__value')).toHaveText(
       'Matched to property due in from Leeds (HMP)',
     )
+    await expect(page.getByTestId('receipt-warning-0')).toHaveCount(0)
 
     await prisonerPropertyApi.stubGetPropertyForPrisoner({
       containers: [received, { ...incoming, receivingPrisonId: null }],
@@ -300,7 +308,7 @@ test.describe('Add a property container', () => {
     }
     await prisonerPropertyApi.stubGetPropertyForPrisoner({ containers: [incoming], priority: 1 })
     await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
-    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'OLD123', container: incoming })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'OLD123', containers: [incoming] })
     await prisonerPropertyApi.stubReceiveContainer({
       container: { ...incoming, prisonId: 'MDI', currentSealNumber: 'NEW123' },
     })
@@ -318,6 +326,13 @@ test.describe('Add a property container', () => {
     await expect(checkPage.containerSummary).toContainText('1 January 2099')
     await expect(checkPage.containerSummary).toContainText('OLD123')
     await expect(checkPage.containerSummary).toContainText('NEW123')
+    await expect(page.getByTestId('receipt-warning-0')).toContainText(
+      'Only continue if you have confirmed that this is the same property container.',
+    )
+    await expect(page.getByTestId('receipt-warning-0')).not.toContainText(
+      'Only continue if you have physically verified that the seal matches the container received.',
+    )
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
     await checkPage.confirm.click()
     await expect(page).toHaveURL('/prisoner/A1234BC')
 
@@ -426,10 +441,10 @@ test.describe('Add a property container', () => {
       prisonName: 'Leeds (HMP)',
       currentSealNumber: 'INCOMING1',
     }
-    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'INCOMING1', container: incoming })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'INCOMING1', containers: [incoming] })
     await prisonerPropertyApi.stubFindIncomingContainer({
       sealNumber: 'INCOMING2',
-      container: { ...incoming, id: 'other', prisonName: 'Brixton (HMP)' },
+      containers: [{ ...incoming, id: 'other', prisonName: 'Brixton (HMP)' }],
     })
     await prisonerPropertyApi.stubGetPropertyForPrisoner({
       containers: [incoming, { ...incoming, id: 'other', currentSealNumber: 'INCOMING2', prisonName: 'Brixton (HMP)' }],
@@ -490,13 +505,8 @@ test.describe('Add a property container', () => {
     ).toHaveLength(0)
   })
 
-  test('rejects two incoming containers with the same seal without creating property', async ({ page }) => {
+  test('lets staff choose between incoming containers with the same seal', async ({ page }) => {
     await login(page, { roles: ['ROLE_PRISONERPROP__MANAGE'] })
-    await prisonerPropertyApi.stubFindIncomingContainer({
-      sealNumber: '0000',
-      httpStatus: 409,
-      errorCode: 'AMBIGUOUS_INCOMING_CONTAINER',
-    })
     const incoming = {
       ...existingContainer,
       prisonId: 'LEI',
@@ -504,29 +514,46 @@ test.describe('Add a property container', () => {
       currentSealNumber: '0000',
       prisonerCurrentPrisonId: 'MDI',
     }
+    const other = {
+      ...incoming,
+      id: 'in-transit',
+      prisonId: 'BRI',
+      prisonName: 'Brixton (HMP)',
+      currentStatus: 'TRANSFER' as const,
+      removalOutcome: 'TRANSFERRED' as const,
+      receivingPrisonId: 'MDI',
+    }
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: '0000', containers: [incoming, other] })
+    await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
+    await prisonerPropertyApi.stubReceiveContainer({ id: other.id, container: other })
     await prisonerPropertyApi.stubGetPropertyForPrisoner({
-      containers: [
-        incoming,
-        {
-          ...incoming,
-          id: 'in-transit',
-          prisonId: 'BRI',
-          prisonName: 'Brixton (HMP)',
-          removalOutcome: 'TRANSFERRED',
-          receivingPrisonId: 'MDI',
-        },
-      ],
+      containers: [incoming, other],
       priority: 1,
     })
     await page.goto('/prisoner/A1234BC/add-container')
     const detailsPage = await AddContainerDetailsPage.verifyOnPage(page)
     await detailsPage.completeWith({ seal: '0000', type: 'Standard' })
 
-    await expect(detailsPage.errorSummary).toContainText(
-      'More than one incoming property container has seal number 0000',
+    await expect(detailsPage.errorSummary).toContainText('Select which incoming property container to receive')
+    await expect(detailsPage.errorSummary.getByRole('link')).toHaveAttribute(
+      'href',
+      '#containers-0-incomingContainerId',
     )
-    await expect(detailsPage.errorSummary.getByRole('link')).toHaveAttribute('href', '#containers-0-sealNumber')
     await expect(page.locator('#containers-0-sealNumber')).toHaveValue('0000')
+    await page.getByRole('radio', { name: /Brixton \(HMP\)/ }).check()
+    await detailsPage.saveAndContinue()
+    const locationPage = await AddContainerLocationPage.verifyOnPage(page)
+    await locationPage.selectFirstLocation()
+    const checkPage = await AddContainerCheckAnswersPage.verifyOnPage(page)
+    await expect(checkPage.containerSummary).toContainText('Matched to property due in from Brixton (HMP)')
+    await expect(page.getByTestId('receipt-warning-0')).toHaveCount(0)
+    await checkPage.confirm.click()
+    expect(
+      await getMatchingRequests({
+        method: 'POST',
+        urlPath: '/prisoner-property-api/property-containers/in-transit/receive',
+      }),
+    ).toHaveLength(1)
     expect(
       await getMatchingRequests({ method: 'POST', urlPath: '/prisoner-property-api/property-containers' }),
     ).toHaveLength(0)

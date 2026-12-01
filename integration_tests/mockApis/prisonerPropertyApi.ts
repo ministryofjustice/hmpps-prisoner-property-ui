@@ -20,7 +20,7 @@ export default {
     prisonerNumber = 'A1234BC',
     prisonId = 'MDI',
     sealNumber = undefined as string | undefined,
-    container = undefined as PrisonerPropertyContainer | undefined,
+    containers = undefined as PrisonerPropertyContainer[] | undefined,
     errorCode = 'INCOMING_CONTAINER_NOT_FOUND',
     httpStatus = undefined as number | undefined,
     priority = 1,
@@ -37,9 +37,9 @@ export default {
         },
       },
       response: {
-        status: httpStatus ?? (container ? 200 : 404),
+        status: httpStatus ?? (containers ? 200 : 404),
         headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-        jsonBody: container ?? { errorCode },
+        jsonBody: containers ?? { errorCode },
       },
     }),
 

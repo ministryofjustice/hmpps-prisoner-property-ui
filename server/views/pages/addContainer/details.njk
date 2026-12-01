@@ -73,6 +73,21 @@
         text: "Recording a previous seal number lets us link a container to its record at another establishment, so property can be tracked when a person transfers."
       }) }}
 
+      {% if container.incomingChoices %}
+        {% set incomingItems = [] %}
+        {% for choice in container.incomingChoices %}
+          {% set incomingItems = (incomingItems.push({ value: choice.id, text: choice.text, hint: { text: choice.hint }, checked: choice.id == container.incomingContainerId }), incomingItems) %}
+        {% endfor %}
+        {{ govukRadios({
+          idPrefix: idPrefix + "-incomingContainerId",
+          name: prefix + "[incomingContainerId]",
+          fieldset: { legend: { text: "Which incoming property container are you receiving?", classes: "govuk-fieldset__legend--m" } },
+          hint: { text: "Check with the sending establishments if you are unsure which container to select." },
+          items: incomingItems,
+          errorMessage: { text: fieldErrors[idPrefix + "-incomingContainerId"] } if fieldErrors[idPrefix + "-incomingContainerId"] else undefined
+        }) }}
+      {% endif %}
+
       {% set typeItems = [] %}
       {% for type in containerTypes %}
         {% set typeItems = (typeItems.push({ value: type.value, text: type.text, checked: type.value == container.containerType }), typeItems) %}

@@ -48,8 +48,8 @@ export default class PrisonerPropertyApiClient extends RestClient {
     prisonId: string,
     sealNumber: string,
     username: string,
-  ): Promise<PrisonerPropertyContainer> {
-    return this.get<PrisonerPropertyContainer>(
+  ): Promise<PrisonerPropertyContainer[]> {
+    return this.get<PrisonerPropertyContainer[]>(
       { path: '/property-containers/incoming', query: { prisonerNumber, prisonId, sealNumber } },
       asSystem(username),
     )

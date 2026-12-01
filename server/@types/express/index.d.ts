@@ -1,6 +1,6 @@
 import type { AuditEvent } from '@ministryofjustice/hmpps-audit-client'
 import { HmppsUser } from '../../interfaces/hmppsUser'
-import { ContainerType, RemovalOutcome } from '../../data/prisonerPropertyApiTypes'
+import type { ContainerStatus, ContainerType, RemovalOutcome } from '../../data/prisonerPropertyApiTypes'
 import type { PrisonerAccessContext } from '../../middleware/requirePrisonerAccess'
 
 // One container being added within the multi-add journey. Excess property can be stored either off-site at
@@ -10,7 +10,11 @@ export interface AddContainerDraft {
   sealNumber?: string
   previousSealNumber?: string
   automaticMatch?: { sealNumber: string; prisonName: string }
-  incomingContainer?: { id: string; prisonName: string }
+  incomingContainer?: {
+    id: string
+    prisonName: string
+    currentStatus: ContainerStatus
+  }
   containerType?: ContainerType
   proposedDisposalDate?: string // ISO yyyy-mm-dd
   storageChoice?: 'branston' | 'internal'

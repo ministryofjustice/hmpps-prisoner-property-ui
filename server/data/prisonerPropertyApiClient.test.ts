@@ -62,23 +62,25 @@ describe('PrisonerPropertyApiClient', () => {
 
   describe('findIncomingContainer', () => {
     it('looks up incoming property with a user-attributed system token and encoded query values', async () => {
-      const container = { id: 'incoming', prisonId: 'LEI', currentSealNumber: 'SEAL/1 +2' }
+      const containers = [
+        { id: 'incoming', prisonId: 'LEI', currentSealNumber: 'SEAL/1 +2' },
+        { id: 'incoming-2', prisonId: 'BRI', currentSealNumber: 'SEAL/1 +2' },
+      ]
       const lookup = nock(config.apis.prisonerPropertyApi.url)
         .get('/property-containers/incoming')
         .query({ prisonerNumber: 'A1234BC', prisonId: 'MDI', sealNumber: 'SEAL/1 +2' })
         .matchHeader('authorization', 'Bearer test-system-token')
-        .reply(200, container)
+        .reply(200, containers)
 
       await expect(
         prisonerPropertyApiClient.findIncomingContainer('A1234BC', 'MDI', 'SEAL/1 +2', 'AUSER_GEN'),
-      ).resolves.toEqual(container)
+      ).resolves.toEqual(containers)
       expect(mockAuthenticationClient.getToken).toHaveBeenCalledWith('AUSER_GEN')
       expect(lookup.isDone()).toBe(true)
     })
 
     it.each([
       [404, 'INCOMING_CONTAINER_NOT_FOUND'],
-      [409, 'AMBIGUOUS_INCOMING_CONTAINER'],
       [403, 'FORBIDDEN'],
     ])('propagates status %s and error code %s without converting it to a match', async (responseStatus, errorCode) => {
       nock(config.apis.prisonerPropertyApi.url)

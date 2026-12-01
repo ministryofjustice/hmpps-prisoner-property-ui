@@ -116,12 +116,17 @@ the person page (it carries the selected containers), so it is the one journey y
 a URL.
 
 Receipt is controlled by `RECEIVE_CONTAINERS_ENABLED`, defaulting to `false`. The local `feature.env`
-enables it for browser tests. Do not enable it in preprod or production until the API endpoints are
-deployed.
+enables it for browser tests. The incoming lookup and receipt endpoints must be deployed before enabling
+it in any environment. Preprod and production also depend on the NOMIS write-back decision tracked in
+[ministryofjustice/hmpps-prisoner-property-api#141](https://github.com/ministryofjustice/hmpps-prisoner-property-api/pull/141).
 
 When enabled, the details step calls `GET /property-containers/incoming` with the prisoner number,
-receiving prison and explicitly entered previous seal, otherwise the current seal. A match is saved
-separately from entered answers, using the existing container ID and the API's eligibility decision.
+receiving prison and explicitly entered previous seal, otherwise the current seal. The API returns a
+list of matches; when there is more than one, staff select the incoming container, with the sending
+establishment, property type, creation date and reference shown to distinguish records. The selection
+is checked against a fresh lookup on submission. A match is saved separately from entered answers, using
+the existing container ID and the API's eligibility decision. An automatic current-seal match never
+populates the optional previous-seal answer; editing the seal triggers a new lookup.
 'Check your answers' names the sending establishment and shows its existing property type and disposal
 date; those values are retained, not updated by receipt. Storage choices use the source's type, so
 incoming excess property still chooses between an internal location and Branston.
@@ -129,15 +134,25 @@ incoming excess property still chooses between an internal location and Branston
 Confirmation sends `prisonerNumber`, `receivingPrisonId`, the current seal and destination location to
 `POST /property-containers/{id}/receive`. This preserves the container ID and history. Only a `404` with
 `INCOMING_CONTAINER_NOT_FOUND` for a current seal takes the ordinary create path. A missing explicit
-previous seal or `AMBIGUOUS_INCOMING_CONTAINER` produces a field error; other lookup failures propagate
-without falling back to create. Ambiguity is blocked pending resolution with the sending establishments;
-this version does not offer container selection.
+previous seal produces a field error; other lookup failures propagate without falling back to create.
+
+If the matched source container's status is not `TRANSFER` ("Transferred out"), the check-answers page
+warns that receiving it will transfer ownership from the sending prison. The instruction distinguishes a
+current-seal match (physically verify the seal) from a previous-seal match (confirm it is the same
+container), displaying only the applicable instruction. This warning is informational and does not
+require a checkbox acknowledgement. It uses the source status returned by the lookup, not the "Stored"
+status shown for the destination on check answers. A source already marked `TRANSFER` does not show this
+warning. Active property still shows the warning even when
+listed as due for transfer in or flagged with this prison as its destination. The history remains the
+API's standard `RECEIVED` event; recording the additional confirmation context requires a separate API
+change.
 
 Matches are recalculated on every details submission. Repeated current seals and repeated source IDs
 are rejected before confirmation. Mixed batches can create new property and receive existing property;
 each API call is still a separate transaction. Receipt errors return to details without creating a
-replacement container. The journey reads `config.receiveContainersEnabled` directly rather than
-storing a separate rollout flag in the session.
+replacement container. The journey reads `config.receiveContainersEnabled` for the current mode and
+records the mode used to resolve the draft in `receiveContainersEnabledAtResolution`. If the flag changes
+before confirmation, no writes are made: the user is returned to details to resolve the matches again.
 
 When the flag is off, the existing create-and-link flow remains available: a matching current seal
 supplies the recorded previous seal without putting it into the user's previous-seal answer. It uses

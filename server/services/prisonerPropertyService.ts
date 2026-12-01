@@ -37,7 +37,7 @@ export default class PrisonerPropertyService {
     prisonId: string,
     sealNumber: string,
     username: string,
-  ): Promise<PrisonerPropertyContainer> {
+  ): Promise<PrisonerPropertyContainer[]> {
     return this.prisonerPropertyApiClient.findIncomingContainer(prisonerNumber, prisonId, sealNumber, username)
   }
 

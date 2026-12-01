@@ -32,12 +32,12 @@ describe('PrisonerPropertyService', () => {
   })
 
   it('delegates incoming lookup with the prisoner, receiving prison and entered seal', async () => {
-    const container = { id: 'incoming', prisonId: 'LEI' } as PrisonerPropertyContainer
-    prisonerPropertyApiClient.findIncomingContainer.mockResolvedValue(container)
+    const containers = [{ id: 'incoming', prisonId: 'LEI' }] as PrisonerPropertyContainer[]
+    prisonerPropertyApiClient.findIncomingContainer.mockResolvedValue(containers)
 
     await expect(
       prisonerPropertyService.findIncomingContainer('A1234BC', 'MDI', 'OLD123', 'AUSER_GEN'),
-    ).resolves.toEqual(container)
+    ).resolves.toEqual(containers)
     expect(prisonerPropertyApiClient.findIncomingContainer).toHaveBeenCalledWith(
       'A1234BC',
       'MDI',

@@ -29,6 +29,7 @@ export interface FieldError {
 export interface ContainerBlock {
   sealNumber?: string
   previousSealNumber?: string
+  incomingContainerId?: string
   containerType?: string
   disposalDate?: { day?: string; month?: string; year?: string }
 }

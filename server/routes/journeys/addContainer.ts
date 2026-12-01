@@ -2,7 +2,15 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 
 import type { Services } from '../../services'
 import config from '../../config'
-import { ALL_CONTAINER_TYPES, buildPagination, containerTypeLabel, DEFAULT_PAGE_SIZE } from '../../utils/propertyList'
+import {
+  ALL_CONTAINER_TYPES,
+  buildPagination,
+  containerTypeLabel,
+  DEFAULT_PAGE_SIZE,
+  statusTag,
+} from '../../utils/propertyList'
+import { formatDateTime } from '../../utils/utils'
+import type { PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import {
   errorCodeOf,
   matchableContainers,
@@ -187,6 +195,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/add-container`)
       }
 
+      req.session.addContainerJourney = { ...journey, receiveContainersEnabledAtResolution: undefined }
       const blocks = toContainerBlocks(req.body.containers)
 
       // "Add another": keep what's entered and append an empty block; no validation yet.
@@ -205,6 +214,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
       const held = await prisonerPropertyService.getPropertyForPrisoner(ctx.prisonerNumber, res.locals.user.username)
       let resolved: (ParsedDetails & Pick<AddContainerDraft, 'incomingContainer'>)[] = values
       let sealErrors: FieldError[] = []
+      const choices: PrisonerPropertyContainer[][] = []
       if (config.receiveContainersEnabled) {
         resolved = await Promise.all(
           values.map(async (value, index) => {
@@ -213,38 +223,51 @@ export default function addContainerRoutes(services: Services, requireActivePris
             const href = `#containers-${index}-${field}`
             const prefix = values.length > 1 ? `Container ${index + 1}: ` : ''
             try {
-              const incoming = await prisonerPropertyService.findIncomingContainer(
+              const matches = await prisonerPropertyService.findIncomingContainer(
                 ctx.prisonerNumber,
                 ctx.activeCaseloadId,
                 seal,
                 res.locals.user.username,
               )
+              if (!matches.length) throw new Error('Incoming container lookup returned an empty list')
+              const selectedId = blocks[index]?.incomingContainerId
+              if (matches.length > 1 || selectedId) choices[index] = matches
+              const incoming = selectedId ? matches.find(match => match.id === selectedId) : matches[0]
+              if (!incoming || (!selectedId && matches.length > 1)) {
+                sealErrors.push({
+                  text: `${prefix}Select which incoming property container to receive`,
+                  href: `#containers-${index}-incomingContainerId`,
+                })
+                return value
+              }
               const prisonName =
                 incoming.prisonName ||
                 held.find(container => container.prisonId === incoming.prisonId)?.prisonName ||
                 incoming.prisonId
               return {
                 ...value,
-                incomingContainer: { id: incoming.id, prisonName },
+                incomingContainer: {
+                  id: incoming.id,
+                  prisonName,
+                  currentStatus: incoming.currentStatus,
+                },
                 containerType: incoming.containerType,
                 proposedDisposalDate: incoming.proposedDisposalDate ?? undefined,
               }
             } catch (error) {
               const status = (error as { responseStatus?: number }).responseStatus
               if (status === 404 && errorCodeOf(error) === 'INCOMING_CONTAINER_NOT_FOUND') {
-                if (value.previousSealNumber) {
+                if (blocks[index]?.incomingContainerId) {
+                  sealErrors.push({
+                    text: `${prefix}The selected incoming property is no longer available for this seal number. Check the number and try again`,
+                    href,
+                  })
+                } else if (value.previousSealNumber) {
                   sealErrors.push({
                     text: `${prefix}There is no incoming property with seal number ${seal} for this person. Check the number, or leave it blank if this is new property`,
                     href,
                   })
                 }
-                return value
-              }
-              if (status === 409 && errorCodeOf(error) === 'AMBIGUOUS_INCOMING_CONTAINER') {
-                sealErrors.push({
-                  text: `${prefix}More than one incoming property container has seal number ${seal}. Check which container is being received with the sending establishments before continuing`,
-                  href,
-                })
                 return value
               }
               throw error
@@ -269,7 +292,15 @@ export default function addContainerRoutes(services: Services, requireActivePris
         sealErrors = validatePreviousSealNumbers(resolved, matchable)
       }
       if (sealErrors.length) {
-        return renderAddDetails(req, res, ctx, journey.origin, blocks, sealErrors)
+        const containers = blocks.map((block, index) => ({
+          ...block,
+          incomingChoices: choices[index]?.map(match => ({
+            id: match.id,
+            text: `${match.prisonName || held.find(container => container.prisonId === match.prisonId)?.prisonName || match.prisonId} - ${containerTypeLabel(match.containerType)}`,
+            hint: `Added ${formatDateTime(match.createDateTime) || 'date not known'}; reference ${match.id}`,
+          })),
+        }))
+        return renderAddDetails(req, res, ctx, journey.origin, containers, sealErrors)
       }
 
       // Keep the storage decision already made for a container at the same index (editing from Check your
@@ -480,6 +511,13 @@ export default function addContainerRoutes(services: Services, requireActivePris
           previousSealNumber: c.previousSealNumber,
           automaticMatch: c.automaticMatch,
           incomingContainer: c.incomingContainer,
+          receiptWarning:
+            c.incomingContainer && c.incomingContainer.currentStatus !== 'TRANSFER'
+              ? {
+                  sourcePrisonName: c.incomingContainer.prisonName,
+                  sourceStatus: statusTag(c.incomingContainer.currentStatus).text,
+                }
+              : undefined,
           containerType: c.containerType,
           proposedDisposalDate: c.proposedDisposalDate,
           // Excess sent off-site reads "Branston (offsite)"; excess in a prison location (or any other type)
@@ -508,7 +546,6 @@ export default function addContainerRoutes(services: Services, requireActivePris
         req.flash('error', 'The receipt setting has changed. Check the property details again before continuing.')
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/add-container/details`)
       }
-
       const { username } = res.locals.user
       let completedCount = 0
       try {
