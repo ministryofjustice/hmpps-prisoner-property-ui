@@ -586,6 +586,12 @@ test.describe('Add a property container', () => {
       sealNumber: '0000',
       containers: [incoming, { ...incoming, id: 'other' }],
     })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'NEW1' })
+    await prisonerPropertyApi.stubFindIncomingContainer({ sealNumber: 'NEW2' })
+    await prisonerPropertyApi.stubGetPropertyForPrisoner({
+      containers: [incoming, { ...incoming, id: 'other' }],
+      priority: 1,
+    })
     await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
 
     await page.goto('/prisoner/A1234BC/add-container')
