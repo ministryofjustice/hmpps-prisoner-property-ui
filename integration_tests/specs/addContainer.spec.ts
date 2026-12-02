@@ -528,8 +528,6 @@ test.describe('Add a property container', () => {
     const other = {
       ...incoming,
       id: 'in-transit',
-      prisonId: 'BRI',
-      prisonName: 'Brixton (HMP)',
       currentStatus: 'TRANSFER' as const,
       removalOutcome: 'TRANSFERRED' as const,
       receivingPrisonId: 'MDI',
@@ -551,13 +549,19 @@ test.describe('Add a property container', () => {
       '#containers-0-incomingContainerId',
     )
     await expect(page.locator('#containers-0-sealNumber')).toHaveValue('0000')
-    await page.getByRole('radio', { name: /Brixton \(HMP\)/ }).check()
+    await page.locator('input[name="containers[0][incomingContainerId]"][value="in-transit"]').check()
     await detailsPage.saveAndContinue()
     const locationPage = await AddContainerLocationPage.verifyOnPage(page)
     await locationPage.selectFirstLocation()
     const checkPage = await AddContainerCheckAnswersPage.verifyOnPage(page)
-    await expect(checkPage.containerSummary).toContainText('Matched to property due in from Brixton (HMP)')
+    await expect(checkPage.containerSummary).toContainText('Matched to property due in from Leeds (HMP)')
+    await expect(checkPage.containerSummary).toContainText('Matched container reference')
+    await expect(checkPage.containerSummary).toContainText('in-transit')
     await expect(page.getByTestId('receipt-warning-0')).toHaveCount(0)
+    await page.getByTestId('change-0').click()
+    await expect(page.locator('input[name="containers[0][incomingContainerId]"][value="in-transit"]')).toBeChecked()
+    await detailsPage.saveAndContinue()
+    await AddContainerCheckAnswersPage.verifyOnPage(page)
     await checkPage.confirm.click()
     expect(
       await getMatchingRequests({
@@ -568,6 +572,36 @@ test.describe('Add a property container', () => {
     expect(
       await getMatchingRequests({ method: 'POST', urlPath: '/prisoner-property-api/property-containers' }),
     ).toHaveLength(0)
+  })
+
+  test('keeps a choice when adding another container and clears it when the match seal changes', async ({ page }) => {
+    await login(page, { roles: ['ROLE_PRISONERPROP__MANAGE'] })
+    const incoming = {
+      ...existingContainer,
+      prisonId: 'LEI',
+      prisonName: 'Leeds (HMP)',
+      currentSealNumber: '0000',
+    }
+    await prisonerPropertyApi.stubFindIncomingContainer({
+      sealNumber: '0000',
+      containers: [incoming, { ...incoming, id: 'other' }],
+    })
+    await prisonerPropertyApi.stubGetBoxLocations({ locations: [box], priority: 1 })
+
+    await page.goto('/prisoner/A1234BC/add-container')
+    const detailsPage = await AddContainerDetailsPage.verifyOnPage(page)
+    await detailsPage.completeWith({ seal: '0000', type: 'Standard' })
+    const choice = page.locator('input[name="containers[0][incomingContainerId]"][value="other"]')
+    await choice.check()
+    await detailsPage.addAnother()
+    await expect(choice).toBeChecked()
+    await detailsPage.saveAndContinue()
+    await expect(choice).toBeChecked()
+
+    await detailsPage.fillContainer(0, { seal: 'NEW1', type: 'Standard' })
+    await detailsPage.fillContainer(1, { seal: 'NEW2', type: 'Standard' })
+    await detailsPage.saveAndContinue()
+    await AddContainerLocationPage.verifyOnPage(page)
   })
 
   test('refuses the search entry for a user without the manage role', async ({ page }) => {

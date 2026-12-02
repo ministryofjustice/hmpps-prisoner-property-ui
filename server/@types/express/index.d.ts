@@ -14,6 +14,7 @@ export interface AddContainerDraft {
     id: string
     prisonName: string
     currentStatus: ContainerStatus
+    selectedFromMultiple?: boolean
   }
   containerType?: ContainerType
   proposedDisposalDate?: string // ISO yyyy-mm-dd
@@ -29,6 +30,11 @@ export interface AddContainerJourney {
   prisonerNumber: string
   origin: 'list' | 'person'
   containers: AddContainerDraft[]
+  incomingChoices?: ({
+    field: 'sealNumber' | 'previousSealNumber'
+    seal: string
+    items: { id: string; text: string; hint: string }[]
+  } | null)[]
   // The mode used to resolve drafts; confirmation returns to details if the flag changes.
   receiveContainersEnabledAtResolution?: boolean
   // Successful writes removed from the retry batch after a later container fails.

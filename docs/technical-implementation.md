@@ -124,11 +124,13 @@ When enabled, the details step calls `GET /property-containers/incoming` with th
 receiving prison and explicitly entered previous seal, otherwise the current seal. The API returns a
 list of matches; when there is more than one, staff select the incoming container, with the sending
 establishment, property type, creation date and reference shown to distinguish records. The selection
-is checked against a fresh lookup on submission. A match is saved separately from entered answers, using
-the existing container ID and the API's eligibility decision. An automatic current-seal match never
+is retained when adding another container or returning from check answers, and checked against a fresh lookup
+on submission. Changing the seal used for matching clears the selection. A match is saved separately from
+entered answers, using the existing container ID and the API's eligibility decision. An automatic current-seal match never
 populates the optional previous-seal answer; editing the seal triggers a new lookup.
-'Check your answers' names the sending establishment and shows its existing property type and disposal
-date. It explains that those values are retained instead of the answers entered on the details page.
+'Check your answers' names the sending establishment, shows the reference when a match was selected, and
+shows its existing property type and disposal date. It explains that those values are retained instead of the
+answers entered on the details page.
 Storage choices use the source's type, so incoming excess property still chooses between an internal
 location and Branston.
 

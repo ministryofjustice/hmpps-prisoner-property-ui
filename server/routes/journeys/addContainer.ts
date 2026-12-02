@@ -10,7 +10,6 @@ import {
   statusTag,
 } from '../../utils/propertyList'
 import { formatDateTime } from '../../utils/utils'
-import type { PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import {
   errorCodeOf,
   matchableContainers,
@@ -20,6 +19,7 @@ import {
   validatePreviousSealNumbers,
   type ParsedDetails,
   type FieldError,
+  type ContainerBlock,
 } from '../../utils/addContainer'
 import requireManageRole from '../../middleware/requireManageRole'
 import { requirePrisonerAtThisPrison } from '../../middleware/requirePrisonerAccess'
@@ -87,9 +87,30 @@ export default function addContainerRoutes(services: Services, requireActivePris
   const draftToView = (c: AddContainerDraft) => ({
     sealNumber: c.sealNumber ?? '',
     previousSealNumber: c.previousSealNumber ?? '',
+    incomingContainerId: c.incomingContainer?.selectedFromMultiple ? c.incomingContainer.id : undefined,
     containerType: c.containerType,
     disposalDate: isoToParts(c.proposedDisposalDate),
   })
+
+  const choiceKey = (block: ContainerBlock) => {
+    const previousSeal = block.previousSealNumber?.trim()
+    return {
+      field: previousSeal ? ('previousSealNumber' as const) : ('sealNumber' as const),
+      seal: (previousSeal || block.sealNumber || '').trim().toLowerCase(),
+    }
+  }
+
+  const matchingChoices = (journey: AddContainerJourney, block: ContainerBlock, index: number) => {
+    const choices = journey.incomingChoices?.[index]
+    const key = choiceKey(block)
+    return choices?.field === key.field && choices.seal === key.seal ? choices : undefined
+  }
+
+  const withChoices = (journey: AddContainerJourney, blocks: ContainerBlock[]) =>
+    blocks.map((block, index) => {
+      const choices = matchingChoices(journey, block, index)
+      return { ...block, incomingChoices: choices?.items }
+    })
 
   const renderAddDetails = async (
     req: Request,
@@ -178,7 +199,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
       if (journey?.prisonerNumber !== ctx.prisonerNumber) {
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/add-container`)
       }
-      return renderAddDetails(req, res, ctx, journey.origin, journey.containers.map(draftToView))
+      return renderAddDetails(req, res, ctx, journey.origin, withChoices(journey, journey.containers.map(draftToView)))
     },
   )
 
@@ -195,17 +216,27 @@ export default function addContainerRoutes(services: Services, requireActivePris
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/add-container`)
       }
 
-      req.session.addContainerJourney = { ...journey, receiveContainersEnabledAtResolution: undefined }
-      const blocks = toContainerBlocks(req.body.containers)
+      journey.receiveContainersEnabledAtResolution = undefined
+      const blocks = toContainerBlocks(req.body.containers).map((block, index) => {
+        if (journey.incomingChoices?.[index] && !matchingChoices(journey, block, index)) {
+          return { ...block, incomingContainerId: undefined }
+        }
+        return block
+      })
+      const selectedIds = blocks.map(block => block.incomingContainerId)
+      journey.incomingChoices = blocks.map((block, index) => {
+        const choices = matchingChoices(journey, block, index)
+        return choices || null
+      })
 
       // "Add another": keep what's entered and append an empty block; no validation yet.
       if (req.body.action === 'addAnother') {
-        return renderAddDetails(req, res, ctx, journey.origin, [...blocks, {}])
+        return renderAddDetails(req, res, ctx, journey.origin, withChoices(journey, [...blocks, {}]))
       }
 
       const { values, errors } = validateContainers(blocks)
       if (!values) {
-        return renderAddDetails(req, res, ctx, journey.origin, blocks, errors)
+        return renderAddDetails(req, res, ctx, journey.origin, withChoices(journey, blocks), errors)
       }
 
       // A previous seal number must name property the person actually holds elsewhere, or the two records
@@ -214,7 +245,6 @@ export default function addContainerRoutes(services: Services, requireActivePris
       const held = await prisonerPropertyService.getPropertyForPrisoner(ctx.prisonerNumber, res.locals.user.username)
       let resolved: (ParsedDetails & Pick<AddContainerDraft, 'incomingContainer'>)[] = values
       let sealErrors: FieldError[] = []
-      const choices: PrisonerPropertyContainer[][] = []
       if (config.receiveContainersEnabled) {
         resolved = await Promise.all(
           values.map(async (value, index) => {
@@ -230,8 +260,19 @@ export default function addContainerRoutes(services: Services, requireActivePris
                 res.locals.user.username,
               )
               if (!matches.length) throw new Error('Incoming container lookup returned an empty list')
-              const selectedId = blocks[index]?.incomingContainerId
-              if (matches.length > 1 || selectedId) choices[index] = matches
+              const selectedId = selectedIds[index]
+              if (matches.length > 1 || selectedId) {
+                journey.incomingChoices![index] = {
+                  ...choiceKey(value),
+                  items: matches.map(match => ({
+                    id: match.id,
+                    text: `${match.prisonName || held.find(container => container.prisonId === match.prisonId)?.prisonName || match.prisonId} - ${containerTypeLabel(match.containerType)}`,
+                    hint: `Added ${formatDateTime(match.createDateTime) || 'date not known'}; reference ${match.id}`,
+                  })),
+                }
+              } else {
+                journey.incomingChoices![index] = null
+              }
               const incoming = selectedId ? matches.find(match => match.id === selectedId) : matches[0]
               if (!incoming || (!selectedId && matches.length > 1)) {
                 sealErrors.push({
@@ -250,6 +291,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
                   id: incoming.id,
                   prisonName,
                   currentStatus: incoming.currentStatus,
+                  selectedFromMultiple: !!selectedId,
                 },
                 containerType: incoming.containerType,
                 proposedDisposalDate: incoming.proposedDisposalDate ?? undefined,
@@ -257,7 +299,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
             } catch (error) {
               const status = (error as { responseStatus?: number }).responseStatus
               if (status === 404 && errorCodeOf(error) === 'INCOMING_CONTAINER_NOT_FOUND') {
-                if (blocks[index]?.incomingContainerId) {
+                if (selectedIds[index]) {
                   sealErrors.push({
                     text: `${prefix}The selected incoming property is no longer available for this seal number. Check the number and try again`,
                     href,
@@ -292,15 +334,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
         sealErrors = validatePreviousSealNumbers(resolved, matchable)
       }
       if (sealErrors.length) {
-        const containers = blocks.map((block, index) => ({
-          ...block,
-          incomingChoices: choices[index]?.map(match => ({
-            id: match.id,
-            text: `${match.prisonName || held.find(container => container.prisonId === match.prisonId)?.prisonName || match.prisonId} - ${containerTypeLabel(match.containerType)}`,
-            hint: `Added ${formatDateTime(match.createDateTime) || 'date not known'}; reference ${match.id}`,
-          })),
-        }))
-        return renderAddDetails(req, res, ctx, journey.origin, containers, sealErrors)
+        return renderAddDetails(req, res, ctx, journey.origin, withChoices(journey, blocks), sealErrors)
       }
 
       // Keep the storage decision already made for a container at the same index (editing from Check your
@@ -591,6 +625,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
           req.session.addContainerJourney = {
             ...journey,
             containers: journey.containers.slice(completedCount),
+            incomingChoices: journey.incomingChoices?.slice(completedCount),
             completedContainerCount: (journey.completedContainerCount ?? 0) + completedCount,
           }
         }

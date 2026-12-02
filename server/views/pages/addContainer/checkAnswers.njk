@@ -59,6 +59,12 @@
           actions: { items: [{ href: detailsUrl + "#containers-" + container.index + "-sealNumber", text: "Change", visuallyHiddenText: "seal number" }] }
         }), sealRows) %}
       {% endif %}
+      {% if container.incomingContainer.selectedFromMultiple %}
+        {% set sealRows = (sealRows.push({
+          key: { text: "Matched container reference" },
+          value: { text: container.incomingContainer.id }
+        }), sealRows) %}
+      {% endif %}
 
       {{ govukSummaryList({
         attributes: { "data-qa": "container-summary" },
@@ -80,8 +86,9 @@
         {% else %}
           {% set verification = "Only continue if you have physically verified that the seal matches the container received." %}
         {% endif %}
+        {% set warningHtml %}The seal number entered is currently recorded against a property container at {{ container.receiptWarning.sourcePrisonName }}, where it is recorded as {{ container.receiptWarning.sourceStatus }}.<br/><br/>{{ verification }}<br/><br/>Continuing will transfer the container from {{ container.receiptWarning.sourcePrisonName }}{% if establishmentName %} to {{ establishmentName }}{% endif %}. If the seal number has been entered incorrectly, this may result in the wrong property container being moved.{% endset %}
         {{ govukWarningText({
-          html: "The seal number entered is currently recorded against a property container at " + container.receiptWarning.sourcePrisonName + ", where it is recorded as " + container.receiptWarning.sourceStatus + ".<br/><br/>" + verification + "<br/><br/>Continuing will transfer the container from " + container.receiptWarning.sourcePrisonName + " to " + establishmentName + ". If the seal number has been entered incorrectly, this may result in the wrong property container being moved.",
+          html: warningHtml,
           iconFallbackText: "Warning",
           attributes: { "data-qa": "receipt-warning-" + container.index }
         }) }}
