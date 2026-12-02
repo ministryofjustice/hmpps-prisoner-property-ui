@@ -10,7 +10,6 @@ import {
   statusTag,
 } from '../../utils/propertyList'
 import { formatDateTime } from '../../utils/utils'
-import { buildPersonPropertyView } from '../../utils/personProperty'
 import type { PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import {
   errorCodeOf,
@@ -280,7 +279,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
           if (!value.incomingContainer) return
           if (matchedIds.has(value.incomingContainer.id)) {
             sealErrors.push({
-              text: `Container ${index + 1}: This property due in has already been matched to another container in this journey`,
+              text: `Container ${index + 1}: This property has already been matched to another container in this journey`,
               href: `#containers-${index}-${value.previousSealNumber ? 'previousSealNumber' : 'sealNumber'}`,
             })
           }
@@ -501,13 +500,6 @@ export default function addContainerRoutes(services: Services, requireActivePris
         return res.redirect(nextStepUrl(ctx.prisonerNumber, missing))
       }
 
-      const property = res.locals.prisonerAccess!.containers
-      const { dueToTransferIn } = buildPersonPropertyView(
-        property,
-        ctx.activeCaseloadId,
-        property[0]?.prisonerMovementStatus,
-      )
-      const dueInIds = new Set(dueToTransferIn.map(row => row.container.id))
       const { username } = res.locals.user
       return res.render('pages/addContainer/checkAnswers', {
         prisonerNumber: ctx.prisonerNumber,
@@ -520,7 +512,7 @@ export default function addContainerRoutes(services: Services, requireActivePris
           automaticMatch: c.automaticMatch,
           incomingContainer: c.incomingContainer,
           receiptWarning:
-            c.incomingContainer && !dueInIds.has(c.incomingContainer.id)
+            c.incomingContainer && c.incomingContainer.currentStatus !== 'TRANSFER'
               ? {
                   sourcePrisonName: c.incomingContainer.prisonName,
                   sourceStatus: statusTag(c.incomingContainer.currentStatus).text,

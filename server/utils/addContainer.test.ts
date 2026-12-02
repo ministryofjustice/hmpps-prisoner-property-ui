@@ -268,7 +268,7 @@ describe('previous seal numbers', () => {
         validatePreviousSealNumbers([details('124744'), { ...details(' 124744 '), sealNumber: 'OTHER' }], [held({})]),
       ).toEqual([
         {
-          text: 'Container 2: This property due in has already been matched to another container in this journey',
+          text: 'Container 2: This property has already been matched to another container in this journey',
           href: '#containers-1-previousSealNumber',
         },
       ])
@@ -281,7 +281,7 @@ describe('previous seal numbers', () => {
       )
       expect(validatePreviousSealNumbers(resolved, [held({ currentSealNumber: 'OldSeal' })])).toEqual([
         {
-          text: 'Container 2: This property due in has already been matched to another container in this journey',
+          text: 'Container 2: This property has already been matched to another container in this journey',
           href: '#containers-1-sealNumber',
         },
       ])

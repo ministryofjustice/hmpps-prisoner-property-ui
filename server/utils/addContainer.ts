@@ -238,7 +238,7 @@ export const validatePreviousSealNumbers = (
     ) {
       return [
         {
-          text: `Container ${index + 1}: This property due in has already been matched to another container in this journey`,
+          text: `Container ${index + 1}: This property has already been matched to another container in this journey`,
           href: `#containers-${index}-${field}`,
         },
       ]
