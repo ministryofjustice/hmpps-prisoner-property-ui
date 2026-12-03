@@ -130,9 +130,9 @@ describe('buildPrisonerTimeline', () => {
     expect(titleFor('RETURNED')).toBe('Property container SN880032 returned to the person')
     expect(titleFor('DISPOSAL_REQUIRED')).toBe('Property container SN880032 due for disposal')
     expect(titleFor('DISPOSED')).toBe('Property container SN880032 disposed of')
-    expect(titleFor('COMBINED')).toBe('Property container SN880032 combined into another container')
+    expect(titleFor('COMBINED')).toBe('Property container SN880032 combined into a new property container')
     expect(titleFor('COMBINED', { relatedContainerSealNumber: 'SN991234' })).toBe(
-      'Property container SN880032 combined into property container SN991234',
+      'Property container SN880032 combined into new property container SN991234',
     )
     expect(titleFor('CREATED_IN_ERROR')).toBe('Property container SN880032 removed — created in error')
     expect(titleFor('REMOVED')).toBe('Property container SN880032 marked as removed from the establishment')
@@ -152,14 +152,63 @@ describe('buildPrisonerTimeline', () => {
           relatedContainerId: 'combined',
           relatedContainerSealNumber: 'SN991234',
         }),
-      ).toBe('Property container with no seal number recorded combined into property container SN991234')
+      ).toBe('Property container with no seal number recorded combined into new property container SN991234')
     },
   )
 
   it('worst case with no recorded seal and no related seal', () => {
     expect(titleFor('COMBINED', { sealNumber: null })).toBe(
-      'Property container with no seal number recorded combined into another container',
+      'Property container with no seal number recorded combined into a new property container',
     )
+  })
+
+  it('identifies combined containers from the source events and keeps their Stored status', () => {
+    const [combinedSource, sourceWithoutSeal, combinedContainer, ordinaryContainer] = buildPrisonerTimeline(
+      [
+        containerEvent({
+          eventType: 'COMBINED',
+          eventStatus: 'COMBINED',
+          sealNumber: 'COMB123',
+          relatedContainerId: 'combined',
+          relatedContainerSealNumber: 'Test1',
+        }),
+        containerEvent({
+          eventId: 'e2',
+          eventType: 'COMBINED',
+          eventStatus: 'COMBINED',
+          sealNumber: null,
+          relatedContainerId: 'combined',
+          relatedContainerSealNumber: 'Test1',
+        }),
+        containerEvent({
+          eventId: 'e3',
+          eventType: 'CREATED_SEALED',
+          eventStatus: 'STORED',
+          sealNumber: 'Test1',
+          containerId: 'combined',
+        }),
+        containerEvent({
+          eventId: 'e4',
+          eventType: 'CREATED_SEALED',
+          eventStatus: 'STORED',
+          sealNumber: 'Other1',
+          containerId: 'ordinary',
+        }),
+      ],
+      'A1234BC',
+    )
+
+    expect(combinedSource.title).toBe('Property container COMB123 combined into new property container Test1')
+    expect(sourceWithoutSeal.title).toBe(
+      'Property container with no seal number recorded combined into new property container Test1',
+    )
+    expect(combinedSource.tag?.text).toBe('Combined')
+    expect(combinedContainer.title).toBe(
+      'Property container Test1 added to storage at Leeds (HMP) as a combined container',
+    )
+    expect(combinedContainer.tag?.text).toBe('Stored')
+    expect(ordinaryContainer.title).toBe('Property container Other1 added to storage at Leeds (HMP)')
+    expect(ordinaryContainer.tag?.text).toBe('Stored')
   })
 
   it('omits a placeholder seal from the title, as it would an unknown one', () => {
