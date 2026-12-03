@@ -30,7 +30,7 @@ export interface TimelineRow {
 const containerPrefix = (seal: string | null): string => (seal ? `Property container ${seal}` : 'Property container')
 
 /** The title sentence for a timeline item, using the resolved prison names and seal-as-of-event. */
-const timelineTitle = (item: PrisonerTimelineItem): string => {
+const timelineTitle = (item: PrisonerTimelineItem, isCombinedContainer: boolean): string => {
   if (item.itemType === 'PRISONER_MOVEMENT') {
     const prison = item.toPrisonName ?? 'another establishment'
     const arrival = item.movementKind === 'TRANSFER_IN' ? `Transferred in to ${prison}` : `Admitted to ${prison}`
@@ -62,12 +62,14 @@ const timelineTitle = (item: PrisonerTimelineItem): string => {
   if (isLegacyArchive(item)) return legacyArchiveTitle(seal)
 
   switch (item.eventType) {
-    case 'CREATED_SEALED':
+    case 'CREATED_SEALED': {
       // A related seal here means the container was logged as property arriving on transfer and matched to
       // the record it was held under at the sending prison.
-      return relatedSeal
+      const addedToStorage = relatedSeal
         ? `${container} added to storage at ${establishment}, matched to previous seal number ${relatedSeal}`
         : `${container} added to storage at ${establishment}`
+      return isCombinedContainer ? `${addedToStorage} as a combined container` : addedToStorage
+    }
     case 'SEAL_CHANGED':
       // The container is identified by its (new) seal, so avoid repeating it as a prefix.
       return seal
@@ -109,8 +111,8 @@ const timelineTitle = (item: PrisonerTimelineItem): string => {
     case 'COMBINED': {
       const source = seal ? container : `${container} with no seal number recorded`
       return relatedSeal
-        ? `${source} combined into property container ${relatedSeal}`
-        : `${source} combined into another container`
+        ? `${source} combined into new property container ${relatedSeal}`
+        : `${source} combined into a new property container`
     }
     case 'CREATED_IN_ERROR':
       return `${container} removed — created in error`
@@ -174,12 +176,25 @@ export const buildPrisonerTimeline = (
   items: PrisonerTimelineItem[],
   prisonerNumber: string,
   nameByUsername: Map<string, string> = new Map(),
-): TimelineRow[] =>
-  items.map(item => ({
-    title: timelineTitle(item),
+): TimelineRow[] => {
+  // Combined source events point to the newly created destination container.
+  const combinedContainerIds = new Set(
+    items.flatMap(item =>
+      item.itemType === 'CONTAINER_EVENT' && item.eventType === 'COMBINED' && item.relatedContainerId
+        ? [item.relatedContainerId]
+        : [],
+    ),
+  )
+
+  return items.map(item => ({
+    title: timelineTitle(
+      item,
+      item.itemType === 'CONTAINER_EVENT' && !!item.containerId && combinedContainerIds.has(item.containerId),
+    ),
     description: isLegacyArchive(item) ? LEGACY_ARCHIVE_DETAILS : null,
     tag: item.eventStatus ? containerStatusTag(item.eventStatus) : null,
     byline: timelineByline(item, nameByUsername),
     dateTime: item.eventDateTime,
     details: timelineDetails(item, prisonerNumber),
   }))
+}
