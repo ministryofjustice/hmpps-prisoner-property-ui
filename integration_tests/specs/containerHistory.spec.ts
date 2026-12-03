@@ -105,6 +105,42 @@ test.describe('Container history timeline', () => {
     await expect(historyPage.timeline).not.toContainText('by AUSER')
   })
 
+  for (const eventType of ['RECEIVED', 'CREATED_SEALED'] as const) {
+    test(`shows both seals for ${eventType}`, async ({ page }) => {
+      await login(page)
+      await prisonerPropertyApi.stubGetPropertyForPrisoner({ containers: [container], priority: 1 })
+      await prisonerPropertyApi.stubGetContainerEvents({
+        id: 'c1',
+        events: [
+          {
+            ...baseEvent,
+            id: 'received-create',
+            eventType,
+            eventDateTime: '2026-06-01T10:00:00',
+            eventUserId: 'AUSER',
+            sealNumber: 'NEW123',
+            relatedContainerSealNumber: 'OLD123',
+            fromPrisonId: eventType === 'RECEIVED' ? 'LEI' : null,
+            fromPrisonName: eventType === 'RECEIVED' ? 'Leeds (HMP)' : null,
+          },
+        ],
+        priority: 1,
+      })
+      await manageUsersApi.stubGetUser({ username: 'AUSER', name: 'John Doe' })
+      await page.goto('/prisoner/A1234BC/container/c1')
+
+      const historyPage = await ContainerHistoryPage.verifyOnPage(page)
+      const description =
+        eventType === 'RECEIVED'
+          ? 'Confirmed as received from Leeds (HMP). Added to storage with seal number NEW123. Previously recorded with seal number OLD123.'
+          : 'Added to storage with seal number NEW123. Matched to previous seal number OLD123.'
+      await expect(historyPage.timeline).toContainText(
+        eventType === 'RECEIVED' ? 'Confirmed as received' : 'Added to storage',
+      )
+      await expect(historyPage.timeline).toContainText(description)
+    })
+  }
+
   test('words a legacy record the clean-up archived', async ({ page }) => {
     await login(page)
     await prisonerPropertyApi.stubGetPropertyForPrisoner({

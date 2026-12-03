@@ -115,6 +115,63 @@ every step runs first. **Combine is the exception to how you enter one**: its en
 the person page (it carries the selected containers), so it is the one journey you cannot reach by typing
 a URL.
 
+Receipt is controlled by `RECEIVE_CONTAINERS_ENABLED`, defaulting to `false`. The local `feature.env`
+enables it for browser tests. The incoming lookup and receipt endpoints must be deployed before enabling
+it in any environment. Preprod and production also depend on the NOMIS write-back decision tracked in
+[ministryofjustice/hmpps-prisoner-property-api#141](https://github.com/ministryofjustice/hmpps-prisoner-property-api/pull/141).
+
+When enabled, the details step calls `GET /property-containers/incoming` with the prisoner number,
+receiving prison and explicitly entered previous seal, otherwise the current seal. The API returns a
+list of matches; when there is more than one, staff select the incoming container, with the sending
+establishment, property type, creation date and reference shown to distinguish records. The selection
+is retained when adding another container or returning from check answers, and checked against a fresh lookup
+on submission. Changing the seal used for matching clears the selection. A match is saved separately from
+entered answers, using the existing container ID and the API's eligibility decision. An automatic current-seal match never
+populates the optional previous-seal answer; editing the seal triggers a new lookup.
+'Check your answers' names the sending establishment, shows the reference when a match was selected, and
+shows its existing property type and disposal date. It explains that those values are retained instead of the
+answers entered on the details page.
+Storage choices use the source's type, so incoming excess property still chooses between an internal
+location and Branston.
+
+Confirmation sends `prisonerNumber`, `receivingPrisonId`, the current seal and destination location to
+`POST /property-containers/{id}/receive`. This preserves the container ID and history. Only a `404` with
+`INCOMING_CONTAINER_NOT_FOUND` for a current seal takes the ordinary create path. A missing explicit
+previous seal produces a field error; other lookup failures propagate without falling back to create.
+
+If a matched source container's status is anything other than `TRANSFER` (Transferred out), the
+check-answers page describes it as property at the source prison and warns that receiving it will transfer
+ownership. This applies regardless of whether the container is in the person's "Property due to be
+transferred in" list or has a receiving-prison flag. Without a warning, the match is described as property
+due in from the source prison. The instruction
+distinguishes a current-seal match (physically verify the seal) from a previous-seal match (confirm it is
+the same container), displaying only the applicable instruction. This warning is informational and does not
+require a checkbox acknowledgement. It uses the source status returned by the lookup, not the "Stored"
+status shown for the destination on check answers. The history remains the
+API's standard `RECEIVED` event; recording the additional confirmation context requires a separate API
+change.
+
+Matches are recalculated on every details submission. Repeated current seals and repeated source IDs
+are rejected before confirmation. Mixed batches can create new property and receive existing property;
+each API call is still a separate transaction. Receipt errors return to details without creating a
+replacement container; create errors use the existing create-specific handling, including the duplicate
+seal message. In a partially completed batch, the error is based on the failed operation and completed
+containers are not retried. The journey reads `config.receiveContainersEnabled` for the current mode and
+records the mode used to resolve the draft in `receiveContainersEnabledAtResolution`. If the flag changes
+before confirmation, no writes are made: the user is returned to details to resolve the matches again.
+
+When the flag is off, the existing create-and-link flow remains available: a matching current seal
+supplies the recorded previous seal without putting it into the user's previous-seal answer. It uses
+the incoming-list eligibility rule, whereas the new flow follows the API, which intentionally permits
+receipt at a different expected destination.
+
+The timeline supports the `RECEIVED` event introduced by
+[API PR #141](https://github.com/ministryofjustice/hmpps-prisoner-property-api/pull/141), using its event-time
+`sealNumber` and `fromPrisonName` for "Property container [Seal] confirmed as received from [sending
+establishment]". Linked `CREATED_SEALED` events use added-to-storage wording and name the previous seal
+when available. When `relatedContainerSealNumber` supplies a different previous seal for a `RECEIVED`
+event, receipt wording adds ", previously recorded with seal number [old seal]".
+
 ### The establishment list
 
 Two behaviours on that page are worth knowing before changing it:

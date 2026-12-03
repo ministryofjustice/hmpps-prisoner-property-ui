@@ -107,6 +107,36 @@ test.describe('Property history timeline', () => {
     await resetStubs()
   })
 
+  for (const eventType of ['RECEIVED', 'CREATED_SEALED'] as const) {
+    test(`shows both seals for ${eventType}`, async ({ page }) => {
+      await login(page)
+      await prisonerPropertyApi.stubGetPropertyForPrisoner({ containers: [container], priority: 1 })
+      await prisonerPropertyApi.stubGetPrisonerPropertyHistory({
+        prisonerNumber: 'A1234BC',
+        items: [
+          timelineItem({
+            eventType,
+            sealNumber: 'NEW123',
+            relatedContainerSealNumber: 'OLD123',
+            fromPrisonName: eventType === 'RECEIVED' ? 'Leeds (HMP)' : null,
+            toPrisonName: 'Moorland (HMP & YOI)',
+            actingEstablishmentName: 'Moorland (HMP & YOI)',
+          }),
+        ],
+        priority: 1,
+      })
+      await manageUsersApi.stubGetUser({ username: 'AUSER', name: 'John Doe' })
+      await page.goto('/prisoner/A1234BC/history')
+      const historyPage = await PropertyHistoryPage.verifyOnPage(page)
+      const title =
+        eventType === 'RECEIVED'
+          ? 'Property container NEW123 confirmed as received from Leeds (HMP), previously recorded with seal number OLD123'
+          : 'Property container NEW123 added to storage at Moorland (HMP & YOI), matched to previous seal number OLD123'
+      await expect(historyPage.timeline).toContainText(title)
+      await expect(historyPage.timeline).toContainText('by John Doe, Moorland (HMP & YOI)')
+    })
+  }
+
   test('switches to the Property history tab and shows the interleaved timeline', async ({ page }) => {
     await login(page)
     await prisonerPropertyApi.stubGetPropertyForPrisoner({

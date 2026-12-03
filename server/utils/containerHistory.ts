@@ -14,6 +14,7 @@ const EVENT_TYPE_LABELS: Record<PropertyEventType, string> = {
   PRISONER_ADMITTED: 'Property requires review',
   LOCATION_CONFIRMED: 'Storage location confirmed',
   TRANSFERRED: 'Removed – transferred out',
+  RECEIVED: 'Confirmed as received',
   RETURNED: 'Removed – returned',
   DISPOSAL_REQUIRED: 'Due for disposal',
   DISPOSED: 'Removed – disposed',
@@ -29,8 +30,10 @@ export const eventTypeLabel = (type: PropertyEventType): string => EVENT_TYPE_LA
  * The heading for a history event. A legacy record the clean-up archived is titled by its seal - the
  * container's seal, which does not change once it has been archived - rather than by its event type.
  */
-export const eventTitle = (event: PropertyEvent, containerSeal: string | null): string =>
-  isLegacyArchive(event) ? legacyArchiveTitle(realSealNumber(containerSeal)) : eventTypeLabel(event.eventType)
+export const eventTitle = (event: PropertyEvent, containerSeal: string | null): string => {
+  if (isLegacyArchive(event)) return legacyArchiveTitle(realSealNumber(containerSeal))
+  return eventTypeLabel(event.eventType)
+}
 
 /**
  * Names a property type change, saying what it was changed from when the API could determine it. The
@@ -68,6 +71,15 @@ export const eventDescription = (event: PropertyEvent): string => {
     }
     case 'SEAL_CHANGED':
       return seal ? `Seal number changed to ${seal}.` : 'Seal number changed.'
+    case 'RECEIVED': {
+      const receivedFrom = event.fromPrisonName ?? event.fromPrisonId ?? 'another establishment'
+      const added = seal ? ` Added to storage with seal number ${seal}.` : ''
+      const previous =
+        relatedSeal && relatedSeal.toLowerCase() !== seal?.toLowerCase()
+          ? ` Previously recorded with seal number ${relatedSeal}.`
+          : ''
+      return `Confirmed as received from ${receivedFrom}.${added}${previous}`
+    }
     case 'CONTAINER_TYPE_CHANGE':
       // containerType is snapshotted as at this event, so it names what the type was changed to; the API
       // derives what it was changed from where it can.

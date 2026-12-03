@@ -19,6 +19,7 @@ generic-service:
     PRISONER_SEARCH_API_URL: 'https://prisoner-search-dev.prison.service.justice.gov.uk'
     ENVIRONMENT_NAME: DEV
     AUDIT_ENABLED: "true"
+    RECEIVE_CONTAINERS_ENABLED: "true"
 
   allowlist:
     groups:

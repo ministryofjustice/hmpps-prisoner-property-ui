@@ -4,6 +4,7 @@
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
 {% from "../../partials/paperPropertyCards.njk" import paperPropertyCards %}
 
 {% set pageTitle = applicationName + " - Check your answers" %}
@@ -29,42 +30,74 @@
     ]
   }) }}
 
-  {% for container in containers %}
-    <h2 class="govuk-heading-m govuk-!-margin-top-6">
-      Property container {{ container.sealNumber }}
-      <span class="govuk-!-font-weight-regular govuk-!-font-size-19 govuk-!-margin-left-3">
-        <a class="govuk-link" href="{{ detailsUrl }}#containers-{{ container.index }}-sealNumber" data-qa="change-{{ container.index }}">Change<span class="govuk-visually-hidden"> property container {{ container.sealNumber }}</span></a>
-      </span>
-    </h2>
-
-    {# The previous seal is only shown when one was entered - it decides whether this record gets matched to
-       the property's record at the establishment it came from, so staff need to see it before confirming. #}
-    {% set sealRows = [
-      { key: { text: "Seal number" }, value: { text: container.sealNumber } }
-    ] %}
-    {% if container.previousSealNumber %}
-      {% set sealRows = (sealRows.push({
-        key: { text: "Previous seal number" },
-        value: { text: container.previousSealNumber },
-        actions: { items: [{ href: detailsUrl + "#containers-" + container.index + "-previousSealNumber", text: "Change", visuallyHiddenText: "previous seal number" }] }
-      }), sealRows) %}
-    {% endif %}
-
-    {{ govukSummaryList({
-      attributes: { "data-qa": "container-summary" },
-      rows: sealRows.concat([
-        { key: { text: "Property type" }, value: { text: container.containerType | containerTypeLabel } },
-        { key: { text: "Disposal date" }, value: { text: (container.proposedDisposalDate | formatDate) if container.proposedDisposalDate else "Not provided" } },
-        { key: { text: "Storage location" }, value: { text: container.storageLocation or "Not set" } },
-        { key: { text: "Property status" }, value: { html: govukTag({ text: "Stored", classes: "govuk-tag--green" }) } }
-      ])
-    }) }}
-  {% endfor %}
-
-  {{ paperPropertyCards() }}
-
   <form method="post" action="/prisoner/{{ prisonerNumber }}/add-container/confirm">
     <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+    {% for container in containers %}
+      <h2 class="govuk-heading-m govuk-!-margin-top-6">
+        Property container {{ container.sealNumber }}
+        <span class="govuk-!-font-weight-regular govuk-!-font-size-19 govuk-!-margin-left-3">
+          <a class="govuk-link" href="{{ detailsUrl }}#containers-{{ container.index }}-sealNumber" data-qa="change-{{ container.index }}">Change<span class="govuk-visually-hidden"> property container {{ container.sealNumber }}</span></a>
+        </span>
+      </h2>
+
+      {% set sealRows = [
+        { key: { text: "Seal number" }, value: { text: container.sealNumber } }
+      ] %}
+      {% if container.previousSealNumber %}
+        {% set sealRows = (sealRows.push({
+          key: { text: "Previous seal number" },
+          value: { text: container.previousSealNumber },
+          actions: { items: [{ href: detailsUrl + "#containers-" + container.index + "-previousSealNumber", text: "Change", visuallyHiddenText: "previous seal number" }] }
+        }), sealRows) %}
+      {% endif %}
+      {% if container.incomingContainer or container.automaticMatch %}
+        {% set matchText = "Matched to property at " if container.receiptWarning else "Matched to property due in from " %}
+        {% set sealRows = (sealRows.push({
+          key: { text: "Incoming property" },
+          value: { text: matchText + (container.incomingContainer.prisonName if container.incomingContainer else container.automaticMatch.prisonName) },
+          actions: { items: [{ href: detailsUrl + "#containers-" + container.index + "-sealNumber", text: "Change", visuallyHiddenText: "seal number" }] }
+        }), sealRows) %}
+      {% endif %}
+      {% if container.incomingContainer.selectedFromMultiple %}
+        {% set sealRows = (sealRows.push({
+          key: { text: "Matched container reference" },
+          value: { text: container.incomingContainer.id }
+        }), sealRows) %}
+      {% endif %}
+
+      {{ govukSummaryList({
+        attributes: { "data-qa": "container-summary" },
+        rows: sealRows.concat([
+          { key: { text: "Property type" }, value: { text: container.containerType | containerTypeLabel } },
+          { key: { text: "Disposal date" }, value: { text: (container.proposedDisposalDate | formatDate) if container.proposedDisposalDate else "Not provided" } },
+          { key: { text: "Storage location" }, value: { text: container.storageLocation or "Not set" } },
+          { key: { text: "Property status" }, value: { html: govukTag({ text: "Stored", classes: "govuk-tag--green" }) } }
+        ])
+      }) }}
+
+      {% if container.incomingContainer %}
+        <p class="govuk-body" data-qa="retained-details-{{ container.index }}">The property type and disposal date shown are from the existing container record and will be retained. Any values you entered for these have not been used.</p>
+      {% endif %}
+
+      {% if container.receiptWarning %}
+        {% if container.previousSealNumber %}
+          {% set verification = "Only continue if you have confirmed that this is the same property container." %}
+        {% else %}
+          {% set verification = "Only continue if you have physically verified that the seal matches the container received." %}
+        {% endif %}
+        {% set warningHtml %}The seal number entered is currently recorded against a property container at {{ container.receiptWarning.sourcePrisonName }}, where it is recorded as {{ container.receiptWarning.sourceStatus }}.<br/><br/>{{ verification }}<br/><br/>Continuing will transfer the container from {{ container.receiptWarning.sourcePrisonName }}{% if establishmentName %} to {{ establishmentName }}{% endif %}. If the seal number has been entered incorrectly, this may result in the wrong property container being moved.{% endset %}
+        {{ govukWarningText({
+          html: warningHtml,
+          iconFallbackText: "Warning",
+          attributes: { "data-qa": "receipt-warning-" + container.index }
+        }) }}
+
+      {% endif %}
+    {% endfor %}
+
+    {{ paperPropertyCards() }}
+
     {{ govukButton({ text: "Add " + containerNoun, attributes: { "data-qa": "confirm" } }) }}
   </form>
 
