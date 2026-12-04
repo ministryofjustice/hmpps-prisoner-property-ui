@@ -3,16 +3,15 @@ import createError from 'http-errors'
 
 import type { Services } from '../../services'
 import { movementEstablishmentLabel, statusTag } from '../../utils/propertyList'
-import {
-  isRemoveReason,
-  removalDateLabel,
-  REMOVE_REASONS,
-  removeResultStatus,
-  resolveTransferTarget,
-} from '../../utils/removeContainer'
+import { isRemoveReason, removalDateLabel, REMOVE_REASONS, removeResultStatus } from '../../utils/removeContainer'
 import requireManageRole from '../../middleware/requireManageRole'
 import type { PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import { type JourneyContext, loadRemovableContainer, resolveContext } from '../journeyHelpers'
+
+interface EstablishmentOption {
+  id: string
+  name: string
+}
 
 // ---- Remove a property container journey (gated on the manage role) ----
 
@@ -30,7 +29,13 @@ export default function removeContainerRoutes(
     ctx: JourneyContext,
     container: PrisonerPropertyContainer,
     origin: 'list' | 'person',
-    options: { selected?: string; errorList?: { text: string; href: string }[]; errorBanner?: string } = {},
+    options: {
+      selected?: string
+      receivingEstablishment?: string
+      establishments?: EstablishmentOption[]
+      errorList?: { text: string; href: string }[]
+      errorBanner?: string
+    } = {},
   ) =>
     res.render('pages/removeContainer/reason', {
       prisonerNumber: ctx.prisonerNumber,
@@ -46,10 +51,27 @@ export default function removeContainerRoutes(
         text: reason.text,
         checked: reason.value === options.selected,
       })),
+      receivingEstablishment: options.receivingEstablishment,
+      establishments: (options.establishments || []).map(est => ({
+        value: est.id,
+        text: est.name,
+        selected: est.id === options.receivingEstablishment,
+      })),
       errorList: options.errorList ?? [],
       errorBanner: options.errorBanner,
       backUrl: removeBackUrl(ctx, origin),
     })
+
+  const getEstablishments = async (username: string, activeCaseloadId: string): Promise<EstablishmentOption[]> => {
+    try {
+      const agencies = await prisonerPropertyService.getAllAgencies(username)
+      return agencies
+        .filter(agency => agency.agencyId !== activeCaseloadId && agency.active)
+        .map((agency): EstablishmentOption => ({ id: agency.agencyId, name: agency.name }))
+    } catch {
+      return []
+    }
+  }
 
   router.get(
     '/prisoner/:prisonerNumber/remove-container/:id',
@@ -70,9 +92,20 @@ export default function removeContainerRoutes(
       )
       if (!container) return next(createError(404, 'Property container not found'))
 
+      let establishments: EstablishmentOption[] = []
+      try {
+        establishments = await getEstablishments(username, ctx.activeCaseloadId)
+      } catch {
+        // If we can't load establishments, we'll still show the page but without the select
+        // The user won't be able to select a transfer destination, which will be caught by validation
+      }
+
       const origin = req.query.from === 'list' ? 'list' : 'person'
       req.session.removeContainerJourney = { prisonerNumber: ctx.prisonerNumber, containerId: id, origin }
-      return renderRemoveReason(res, ctx, container, origin, { errorBanner: req.flash('error')[0] })
+      return renderRemoveReason(res, ctx, container, origin, {
+        establishments,
+        errorBanner: req.flash('error')[0],
+      })
     },
   )
 
@@ -96,25 +129,74 @@ export default function removeContainerRoutes(
       )
       if (!container) return next(createError(404, 'Property container not found'))
 
-      const { outcome } = req.body
+      const { outcome, receivingEstablishment } = req.body
       if (!isRemoveReason(outcome)) {
+        const establishments = await getEstablishments(username, ctx.activeCaseloadId)
+
         return renderRemoveReason(res, ctx, container, origin, {
+          establishments,
           errorList: [{ text: 'Select why you are removing this property container record', href: '#outcome' }],
         })
       }
 
-      const target = outcome === 'TRANSFERRED' ? resolveTransferTarget(container, ctx.activeCaseloadId) : null
+      // Validate receiving prison when transfer is selected
+      if (outcome === 'TRANSFERRED') {
+        if (!receivingEstablishment) {
+          const establishments = await getEstablishments(username, ctx.activeCaseloadId)
+
+          return renderRemoveReason(res, ctx, container, origin, {
+            selected: outcome,
+            receivingEstablishment,
+            establishments,
+            errorList: [
+              {
+                text: 'Select the establishment where the property container is being sent to',
+                href: '#receivingEstablishment',
+              },
+            ],
+          })
+        }
+
+        // Validate that the receiving prison is a valid, active establishment
+        try {
+          const agencies = await prisonerPropertyService.getAllAgencies(username)
+          const validPrison = agencies.find(a => a.agencyId === receivingEstablishment && a.active)
+          if (!validPrison) {
+            const establishments = await getEstablishments(username, ctx.activeCaseloadId)
+
+            return renderRemoveReason(res, ctx, container, origin, {
+              selected: outcome,
+              receivingEstablishment,
+              establishments,
+              errorList: [
+                {
+                  text: 'Select the establishment where the property container is being sent to',
+                  href: '#receivingEstablishment',
+                },
+              ],
+            })
+          }
+        } catch (error) {
+          return next(error)
+        }
+      }
+
       req.session.removeContainerJourney = {
         prisonerNumber: ctx.prisonerNumber,
         containerId: id,
         origin,
         outcome,
-        toPrisonId: target?.toPrisonId ?? undefined,
+        toPrisonId: outcome === 'TRANSFERRED' ? receivingEstablishment : undefined,
       }
 
-      if (target?.needsInterruption) {
+      if (
+        outcome === 'TRANSFERRED' &&
+        (container.prisonerMovementStatus !== 'IN_ESTABLISHMENT' ||
+          container.prisonerCurrentPrisonId !== receivingEstablishment)
+      ) {
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/remove-container/${id}/interruption`)
       }
+
       return res.redirect(`/prisoner/${ctx.prisonerNumber}/remove-container/${id}/check`)
     },
   )
@@ -130,7 +212,12 @@ export default function removeContainerRoutes(
       const id = String(req.params.id)
       const journey = req.session.removeContainerJourney
 
-      if (journey?.containerId !== id || journey?.outcome !== 'TRANSFERRED') {
+      if (
+        journey?.prisonerNumber !== ctx.prisonerNumber ||
+        journey.containerId !== id ||
+        journey.outcome !== 'TRANSFERRED' ||
+        !journey.toPrisonId
+      ) {
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/remove-container/${id}`)
       }
 
@@ -143,11 +230,13 @@ export default function removeContainerRoutes(
       )
       if (!container) return next(createError(404, 'Property container not found'))
 
-      const target = resolveTransferTarget(container, ctx.activeCaseloadId)
+      const agencies = await prisonerPropertyService.getAllAgencies(username)
+      const receivingEstablishment = agencies.find(agency => agency.agencyId === journey.toPrisonId)
+      if (!receivingEstablishment) return next(createError(404, 'Receiving establishment not found'))
+
       return res.render('pages/removeContainer/interruption', {
-        prisonerNumber: ctx.prisonerNumber,
         prisonerName: container.prisonerName,
-        establishmentName: target.toPrisonName || 'their new establishment',
+        receivingEstablishmentName: receivingEstablishment.name,
         continueUrl: `/prisoner/${ctx.prisonerNumber}/remove-container/${id}/check`,
         backUrl: `/prisoner/${ctx.prisonerNumber}/remove-container/${id}`,
       })
@@ -178,6 +267,17 @@ export default function removeContainerRoutes(
       )
       if (!container) return next(createError(404, 'Property container not found'))
 
+      let receivingEstablishmentName: string | null = null
+      if (journey.outcome === 'TRANSFERRED' && journey.toPrisonId) {
+        try {
+          const agencies = await prisonerPropertyService.getAllAgencies(username)
+          const agency = agencies.find(a => a.agencyId === journey.toPrisonId)
+          receivingEstablishmentName = agency?.name ?? null
+        } catch {
+          // Log error but don't fail - fall back to null
+        }
+      }
+
       return res.render('pages/removeContainer/checkAnswers', {
         prisonerNumber: ctx.prisonerNumber,
         prisonerName: container.prisonerName,
@@ -187,6 +287,7 @@ export default function removeContainerRoutes(
         ),
         container,
         outcome: journey.outcome,
+        receivingEstablishmentName,
         resultStatus: removeResultStatus(journey.outcome),
         removalDateLabel: removalDateLabel(journey.outcome),
         removalDate: new Date().toISOString().slice(0, 10),
@@ -210,21 +311,13 @@ export default function removeContainerRoutes(
         return res.redirect(`/prisoner/${ctx.prisonerNumber}/remove-container/${id}`)
       }
 
-      // A transfer must reassign the container to a known receiving prison that differs from this one. If
-      // prisoner-search never settled a different destination, we cannot transfer - send the user back to
-      // pick another reason.
-      if (journey.outcome === 'TRANSFERRED' && (!journey.toPrisonId || journey.toPrisonId === ctx.activeCaseloadId)) {
-        req.flash(
-          'error',
-          'The prisoner’s new establishment is not known yet, so this container cannot be transferred. Choose another reason or try again once their move is recorded.',
-        )
-        return res.redirect(`/prisoner/${ctx.prisonerNumber}/remove-container/${id}`)
-      }
-
       try {
         await prisonerPropertyService.removeContainer(
           id,
-          { outcome: journey.outcome, toPrisonId: journey.outcome === 'TRANSFERRED' ? journey.toPrisonId : undefined },
+          {
+            outcome: journey.outcome,
+            toPrisonId: journey.outcome === 'TRANSFERRED' ? journey.toPrisonId : undefined,
+          },
           username,
         )
       } catch (error) {

@@ -3,9 +3,8 @@ import type { PrisonerPropertyContainer, PrisonerTimelineItem } from '../data/pr
 /**
  * How much of a prisoner's property record a user may see:
  *  - FULL: the whole record, as for someone who holds the prisoner's caseload.
- *  - THIS_PRISON_ONLY: only the property held (or once held) at the user's own prison, and its history. The
- *    service is about the property rather than the person, so staff must be able to deal with property left
- *    at their prison after its owner has gone, without seeing anything else about where that person now is.
+ *  - THIS_PRISON_ONLY: only property held (or once held) at, or incoming to, the user's own prison and its
+ *    history, without seeing the rest of the person's property.
  */
 export type PrisonerAccessLevel = 'FULL' | 'THIS_PRISON_ONLY'
 
@@ -25,14 +24,17 @@ export interface PrisonerAccessInput {
   containers: PrisonerPropertyContainer[]
 }
 
+const isPropertyAtOrIncomingTo = (container: PrisonerPropertyContainer, prisonId: string): boolean =>
+  container.prisonId === prisonId || container.receivingPrisonId === prisonId
+
 /**
  * Whether the user may see this prisoner's property, and how much of it. The rules, in order:
  *  1. The prisoner's current prison is one of the user's caseloads (any, not just the active one - the same
  *     rule the prison permissions library applies, so the DPS profile card and these pages agree): FULL.
  *  2. The prisoner is released or mid-transfer and the user has the released prisoner viewing role: FULL.
- *  3. Any of the prisoner's property, current or no longer held, is at the user's active caseload - exactly
- *     what the establishment list can show, so every link from it works: THIS_PRISON_ONLY.
- * Null otherwise. An unknown current prison never satisfies 1 or 2, so only property at this prison counts.
+ *  3. Any of the prisoner's property is held (or was held) at, or is incoming to, the user's active
+ *     caseload: THIS_PRISON_ONLY.
+ * Null otherwise. An unknown current prison never satisfies 1 or 2.
  */
 export const decidePrisonerAccess = ({
   prisonerPrisonId,
@@ -49,7 +51,7 @@ export const decidePrisonerAccess = ({
   ) {
     return 'FULL'
   }
-  if (containers.some(container => container.prisonId === activeCaseloadId)) return 'THIS_PRISON_ONLY'
+  if (containers.some(container => isPropertyAtOrIncomingTo(container, activeCaseloadId))) return 'THIS_PRISON_ONLY'
   return null
 }
 
@@ -64,13 +66,13 @@ export const canAddPropertyHere = (
 ): boolean =>
   prisonerPrisonId === activeCaseloadId || containers.some(container => container.prisonId === activeCaseloadId)
 
-/** The containers the user may see: all of them for FULL, only those at their prison otherwise. */
+/** The containers the user may see: all for FULL, only those held at or incoming to their prison otherwise. */
 export const scopeContainers = (
   containers: PrisonerPropertyContainer[],
   level: PrisonerAccessLevel,
   activeCaseloadId: string,
 ): PrisonerPropertyContainer[] =>
-  level === 'FULL' ? containers : containers.filter(container => container.prisonId === activeCaseloadId)
+  level === 'FULL' ? containers : containers.filter(container => isPropertyAtOrIncomingTo(container, activeCaseloadId))
 
 /**
  * The timeline entries the user may see. For THIS_PRISON_ONLY that is only the events of the containers they

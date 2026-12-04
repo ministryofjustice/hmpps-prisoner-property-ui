@@ -77,6 +77,19 @@ describe('decidePrisonerAccess', () => {
     ).toBe('THIS_PRISON_ONLY')
   })
 
+  it('gives this-prison-only access when property is incoming to the active caseload', () => {
+    const incoming = container({ prisonId: 'LEI', removalOutcome: 'TRANSFERRED', receivingPrisonId: 'MDI' })
+    expect(decidePrisonerAccess(input({ prisonerPrisonId: 'LEI', containers: [incoming] }))).toBe('THIS_PRISON_ONLY')
+    expect(decidePrisonerAccess(input({ prisonerPrisonId: null, containers: [incoming] }))).toBe('THIS_PRISON_ONLY')
+  })
+
+  it('does not count property incoming to another caseload', () => {
+    const incoming = container({ prisonId: 'LEI', removalOutcome: 'TRANSFERRED', receivingPrisonId: 'IWI' })
+    expect(
+      decidePrisonerAccess(input({ prisonerPrisonId: 'LEI', caseloadIds: ['MDI', 'IWI'], containers: [incoming] })),
+    ).toBeNull()
+  })
+
   it('counts only property at the active caseload, not at other caseloads the user holds', () => {
     expect(
       decidePrisonerAccess(
@@ -124,6 +137,12 @@ describe('scopeContainers', () => {
 
   it('keeps only property at this prison otherwise', () => {
     expect(scopeContainers([here, leeds], 'THIS_PRISON_ONLY', 'MDI')).toEqual([here])
+  })
+
+  it('also keeps property incoming to this prison, but not property incoming elsewhere', () => {
+    const incoming = container({ id: 'incoming', prisonId: 'LEI', receivingPrisonId: 'MDI' })
+    const other = container({ id: 'other', prisonId: 'LEI', receivingPrisonId: 'IWI' })
+    expect(scopeContainers([here, leeds, incoming, other], 'THIS_PRISON_ONLY', 'MDI')).toEqual([here, incoming])
   })
 })
 

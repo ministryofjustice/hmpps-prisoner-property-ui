@@ -12,11 +12,11 @@
 {% block content %}
   <div class="app-interruption" data-qa="interruption">
     <h1 class="app-interruption__title">
-      {{ (prisonerName | convertToTitleCase) or "This person" }} has not been received into {{ establishmentName }}.
+      {{ (prisonerName | convertToTitleCase) or "This person" }} has not been received into {{ receivingEstablishmentName }}.
     </h1>
     <p class="app-interruption__body">
       Property containers can no longer be edited by this establishment after it is removed.<br>
-      Continue if you know the person and property are both at the same establishment.
+      Continue if you know the person and property will both be moved at the same time.
     </p>
     <div class="app-interruption__actions">
       <a class="app-interruption__continue" href="{{ continueUrl }}" data-qa="interruption-continue">

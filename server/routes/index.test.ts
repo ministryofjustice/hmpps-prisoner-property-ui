@@ -1764,6 +1764,25 @@ describe('Prisoner access rules (MAPB-942)', () => {
   })
 
   describe('access only because property is held here', () => {
+    it('allows the receiving prison to view an incoming container without exposing unrelated containers', async () => {
+      withActiveCaseload()
+      prisonerService.getPrisonerDetails.mockResolvedValue(prisoner({ prisonId: 'LEI', prisonName: 'Leeds (HMP)' }))
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([
+        container({
+          id: 'incoming',
+          prisonId: 'LEI',
+          prisonerCurrentPrisonId: 'LEI',
+          removalOutcome: 'TRANSFERRED',
+          receivingPrisonId: 'MDI',
+        }),
+        container({ id: 'other', prisonId: 'LEI', prisonerCurrentPrisonId: 'LEI', receivingPrisonId: 'IWI' }),
+      ])
+      prisonerPropertyService.getContainerEvents.mockResolvedValue([])
+
+      await request(app).get('/prisoner/A1234BC/container/incoming').expect(200)
+      await request(app).get('/prisoner/A1234BC/container/other').expect(404)
+    })
+
     it('shows only the property held at this prison, with no link to the prisoner profile', async () => {
       withActiveCaseload()
       atLeedsWithPropertyHere()
@@ -3614,6 +3633,7 @@ describe('Remove container journey - steps', () => {
     prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([
       container({ currentSealNumber: 'SN0001', currentStatus: 'DISPOSAL_REQUIRED' }),
     ])
+    prisonerPropertyService.getAllAgencies.mockResolvedValue([{ agencyId: 'LEI', name: 'Leeds (HMP)', active: true }])
 
     return request(manageApp())
       .get('/prisoner/A1234BC/remove-container/c1?from=list')
@@ -3625,6 +3645,17 @@ describe('Remove container journey - steps', () => {
         expect(res.text).toContain('The property was disposed of')
         expect(res.text).toContain('The record was created in error')
         expect(res.text).toContain('Due for disposal')
+        expect(res.text).toMatch(/value="TRANSFERRED"[^>]*data-aria-controls="conditional-outcome-3"/)
+        expect(res.text).toMatch(
+          /class="govuk-radios__conditional govuk-radios__conditional--hidden" id="conditional-outcome-3"/,
+        )
+        const conditional = res.text.slice(
+          res.text.indexOf('id="conditional-outcome-3"'),
+          res.text.indexOf('value="CREATED_IN_ERROR"'),
+        )
+        expect(conditional).toContain('name="receivingEstablishment"')
+        expect(conditional).toMatch(/<option value="">\s*Select an establishment\s*<\/option>/)
+        expect(conditional).toContain('Leeds (HMP)')
       })
   })
 
@@ -3687,6 +3718,30 @@ describe('Remove container journey - steps', () => {
       })
   })
 
+  it('shows an error when transfer is selected but no receiving establishment is chosen', async () => {
+    withActiveCaseload()
+    prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({})])
+    prisonerPropertyService.getAllAgencies.mockResolvedValue([
+      { agencyId: 'LEI', name: 'Leeds (HMP)', active: true },
+      { agencyId: 'BXI', name: 'Brixton (HMP)', active: true },
+    ])
+
+    const agent = request.agent(manageApp())
+    await agent.get('/prisoner/A1234BC/remove-container/c1')
+    return agent
+      .post('/prisoner/A1234BC/remove-container/c1')
+      .type('form')
+      .send({ outcome: 'TRANSFERRED' })
+      .expect(200)
+      .expect(res => {
+        expect(res.text).toContain('There is a problem')
+        expect(res.text).toContain('Select the establishment where the property container is being sent to')
+        expect(res.text).toMatch(/value="TRANSFERRED"[^>]*checked/)
+        expect(res.text).toContain('class="govuk-radios__conditional" id="conditional-outcome-3"')
+        expect(res.text).toContain('href="#receivingEstablishment"')
+      })
+  })
+
   it('walks reason -> check -> confirm for a return and returns to the person view', async () => {
     withActiveCaseload()
     prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({ currentSealNumber: 'SN0001' })])
@@ -3710,6 +3765,10 @@ describe('Remove container journey - steps', () => {
         expect(res.text).toContain('Check your answers')
         expect(res.text).toContain('Returned')
         expect(res.text).toContain('Date property returned')
+        const summary = res.text.match(/<dl[^>]*data-qa="container-summary"[^>]*>[\s\S]*?<\/dl>/)?.[0]
+        expect(summary).toBeDefined()
+        expect(summary?.match(/class="govuk-summary-list__row"/g)).toHaveLength(5)
+        expect(summary).not.toContain('Receiving establishment')
       })
 
     await agent
@@ -3760,6 +3819,10 @@ describe('Remove container journey - steps', () => {
         prisonerMovementStatus: 'IN_ESTABLISHMENT',
       }),
     ])
+    prisonerPropertyService.getAllAgencies.mockResolvedValue([
+      { agencyId: 'LEI', name: 'Leeds (HMP)', active: true },
+      { agencyId: 'BXI', name: 'Brixton (HMP)', active: true },
+    ])
     prisonerPropertyService.removeContainer.mockResolvedValue(container({}))
 
     const agent = request.agent(manageApp())
@@ -3767,7 +3830,7 @@ describe('Remove container journey - steps', () => {
     await agent
       .post('/prisoner/A1234BC/remove-container/c1')
       .type('form')
-      .send({ outcome: 'TRANSFERRED' })
+      .send({ outcome: 'TRANSFERRED', receivingEstablishment: 'LEI' })
       .expect(302)
       .expect('location', '/prisoner/A1234BC/remove-container/c1/check')
 
@@ -3780,7 +3843,7 @@ describe('Remove container journey - steps', () => {
     )
   })
 
-  it('shows the interruption when the prisoner has not been received into the new establishment yet', async () => {
+  it('allows transfer even when the prisoner has not been received into the destination', async () => {
     withActiveCaseload()
     prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([
       container({
@@ -3789,13 +3852,18 @@ describe('Remove container journey - steps', () => {
         prisonerMovementStatus: 'IN_ESTABLISHMENT',
       }),
     ])
+    prisonerPropertyService.getAllAgencies.mockResolvedValue([
+      { agencyId: 'MDI', name: 'Moorland (HMP & YOI)', active: true },
+      { agencyId: 'LEI', name: 'Leeds (HMP)', active: true },
+    ])
+    prisonerPropertyService.removeContainer.mockResolvedValue(container({}))
 
     const agent = request.agent(manageApp())
     await agent.get('/prisoner/A1234BC/remove-container/c1?from=person')
     await agent
       .post('/prisoner/A1234BC/remove-container/c1')
       .type('form')
-      .send({ outcome: 'TRANSFERRED' })
+      .send({ outcome: 'TRANSFERRED', receivingEstablishment: 'LEI' })
       .expect(302)
       .expect('location', '/prisoner/A1234BC/remove-container/c1/interruption')
 
@@ -3803,10 +3871,72 @@ describe('Remove container journey - steps', () => {
       .get('/prisoner/A1234BC/remove-container/c1/interruption')
       .expect(200)
       .expect(res => {
-        expect(res.text).toContain('has not been received into')
-        expect(res.text).toContain('Continue and remove property container')
+        expect(res.text).toContain('John Smith has not been received into Leeds (HMP)')
+        expect(res.text).toContain('Continue if you know the person and property will both be moved at the same time.')
         expect(res.text).toContain('/prisoner/A1234BC/remove-container/c1/check')
       })
+
+    await agent
+      .get('/prisoner/A1234BC/remove-container/c1/check')
+      .expect(200)
+      .expect(res => {
+        expect(res.text).toContain('Check your answers')
+        const summary = res.text.match(/<dl[^>]*data-qa="container-summary"[^>]*>[\s\S]*?<\/dl>/)?.[0]
+        expect(summary).toBeDefined()
+        expect(summary?.match(/class="govuk-summary-list__row"/g)).toHaveLength(6)
+        expect(summary).toContain('Seal number')
+        expect(summary).toContain('Property type')
+        expect(summary).toContain('Disposal date')
+        expect(summary).toContain('Date property transferred')
+        expect(summary).toContain('Property status')
+        expect(summary).toContain('Receiving establishment')
+        expect(summary).toContain('Leeds (HMP)')
+      })
+
+    await agent
+      .post('/prisoner/A1234BC/remove-container/c1/confirm')
+      .type('form')
+      .send({})
+      .expect(302)
+      .expect('location', '/prisoner/A1234BC')
+
+    expect(prisonerPropertyService.removeContainer).toHaveBeenCalledWith(
+      'c1',
+      { outcome: 'TRANSFERRED', toPrisonId: 'LEI' },
+      user.username,
+    )
+  })
+
+  it.each([
+    ['IN_ESTABLISHMENT', 'BXI'],
+    ['IN_TRANSIT', 'LEI'],
+    [null, null],
+  ] as const)(
+    'shows the interruption when movement status is %s and current establishment is %s',
+    async (prisonerMovementStatus, prisonerCurrentPrisonId) => {
+      withActiveCaseload()
+      prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([
+        container({ prisonerMovementStatus, prisonerCurrentPrisonId }),
+      ])
+      prisonerPropertyService.getAllAgencies.mockResolvedValue([{ agencyId: 'LEI', name: 'Leeds (HMP)', active: true }])
+
+      const agent = request.agent(manageApp())
+      await agent.get('/prisoner/A1234BC/remove-container/c1')
+      await agent
+        .post('/prisoner/A1234BC/remove-container/c1')
+        .type('form')
+        .send({ outcome: 'TRANSFERRED', receivingEstablishment: 'LEI' })
+        .expect(302)
+        .expect('location', '/prisoner/A1234BC/remove-container/c1/interruption')
+    },
+  )
+
+  it('redirects an interruption request without a transfer journey to the reason page', async () => {
+    withActiveCaseload()
+    await request(manageApp())
+      .get('/prisoner/A1234BC/remove-container/c1/interruption')
+      .expect(302)
+      .expect('location', '/prisoner/A1234BC/remove-container/c1')
   })
 })
 

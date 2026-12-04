@@ -35,15 +35,23 @@
     </span>
   </h2>
 
+  {% set containerRows = [
+    { key: { text: "Seal number" }, value: { text: container.currentSealNumber | sealNumberLabel } },
+    { key: { text: "Property type" }, value: { text: container.containerType | containerTypeLabel } },
+    { key: { text: "Disposal date" }, value: { text: (container.proposedDisposalDate | formatDate) if container.proposedDisposalDate else "Not provided" } },
+    { key: { text: removalDateLabel }, value: { text: removalDate | formatDate } },
+    { key: { text: "Property status" }, value: { html: govukTag({ text: resultStatus.text, classes: resultStatus.classes }) } }
+  ] %}
+
+  {% if receivingEstablishmentName %}
+    {% set containerRows = (containerRows.push(
+      { key: { text: "Receiving establishment" }, value: { text: receivingEstablishmentName } }
+    ), containerRows) %}
+  {% endif %}
+
   {{ govukSummaryList({
     attributes: { "data-qa": "container-summary" },
-    rows: [
-      { key: { text: "Seal number" }, value: { text: container.currentSealNumber | sealNumberLabel } },
-      { key: { text: "Property type" }, value: { text: container.containerType | containerTypeLabel } },
-      { key: { text: "Disposal date" }, value: { text: (container.proposedDisposalDate | formatDate) if container.proposedDisposalDate else "Not provided" } },
-      { key: { text: removalDateLabel }, value: { text: removalDate | formatDate } },
-      { key: { text: "Property status" }, value: { html: govukTag({ text: resultStatus.text, classes: resultStatus.classes }) } }
-    ]
+    rows: containerRows
   }) }}
 
   {{ paperPropertyCards() }}
