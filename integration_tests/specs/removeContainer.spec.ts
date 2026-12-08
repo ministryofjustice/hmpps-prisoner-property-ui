@@ -78,8 +78,8 @@ test.describe('Remove a property container', () => {
       containers: [existingContainer],
       priority: 1,
     })
-    await prisonerPropertyApi.stubGetAllAgencies({
-      agencies: [{ agencyId: 'LEI', name: 'Leeds (HMP)', active: true }],
+    await prisonerPropertyApi.stubGetActivePrisons({
+      agencies: [{ agencyId: 'LEI', name: 'Leeds (HMP)' }],
     })
 
     await page.goto('/prisoner/A1234BC/remove-container/c1?from=person')
@@ -120,8 +120,8 @@ test.describe('Remove a property container', () => {
       containers: [existingContainer],
       priority: 1,
     })
-    await prisonerPropertyApi.stubGetAllAgencies({
-      agencies: [{ agencyId: 'LEI', name: 'Leeds (HMP)', active: true }],
+    await prisonerPropertyApi.stubGetActivePrisons({
+      agencies: [{ agencyId: 'LEI', name: 'Leeds (HMP)' }],
     })
 
     await page.goto('/prisoner/A1234BC/remove-container/c1?from=person')

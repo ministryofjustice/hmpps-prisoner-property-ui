@@ -273,11 +273,15 @@ export interface PrisonPropertyListQuery {
   size?: number
 }
 
-// A prison (agency) and whether the property service is switched on for it. Returned by the admin
-// list and by the toggle (the toggle resolves the name too), so one shape serves both.
-export interface AgencyStatus {
+// A prison's id and name. Returned by /active-prisons for transfer destinations.
+export interface Agency {
   agencyId: string
   name: string
+}
+
+// Extends the prison details with the DPS property-service rollout status. Returned by the admin
+// /active-agencies/all list and the toggle; `active` means the property service is switched on.
+export interface AgencyStatus extends Agency {
   active: boolean
 }
 
