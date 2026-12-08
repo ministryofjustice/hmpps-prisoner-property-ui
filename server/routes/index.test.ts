@@ -3635,9 +3635,9 @@ describe('Remove container journey - steps', () => {
       container({ currentSealNumber: 'SN0001', currentStatus: 'DISPOSAL_REQUIRED' }),
     ])
     prisonerPropertyService.getActivePrisons.mockResolvedValue([
-      { agencyId: 'BXI', name: 'Brixton (HMP)' },
-      { agencyId: 'LEI', name: 'Leeds (HMP)' },
-      { agencyId: 'MDI', name: 'Moorland (HMP & YOI)' },
+      { prisonId: 'BXI', prisonName: 'Brixton (HMP)' },
+      { prisonId: 'LEI', prisonName: 'Leeds (HMP)' },
+      { prisonId: 'MDI', prisonName: 'Moorland (HMP & YOI)' },
     ])
 
     return request(manageApp())
@@ -3731,8 +3731,8 @@ describe('Remove container journey - steps', () => {
     withActiveCaseload()
     prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({})])
     prisonerPropertyService.getActivePrisons.mockResolvedValue([
-      { agencyId: 'LEI', name: 'Leeds (HMP)' },
-      { agencyId: 'BXI', name: 'Brixton (HMP)' },
+      { prisonId: 'LEI', prisonName: 'Leeds (HMP)' },
+      { prisonId: 'BXI', prisonName: 'Brixton (HMP)' },
     ])
 
     const agent = request.agent(manageApp())
@@ -3755,8 +3755,8 @@ describe('Remove container journey - steps', () => {
     withActiveCaseload()
     prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([container({})])
     prisonerPropertyService.getActivePrisons.mockResolvedValue([
-      { agencyId: 'MDI', name: 'Moorland (HMP & YOI)' },
-      { agencyId: 'LEI', name: 'Leeds (HMP)' },
+      { prisonId: 'MDI', prisonName: 'Moorland (HMP & YOI)' },
+      { prisonId: 'LEI', prisonName: 'Leeds (HMP)' },
     ])
 
     await request(manageApp())
@@ -3856,8 +3856,8 @@ describe('Remove container journey - steps', () => {
       }),
     ])
     prisonerPropertyService.getActivePrisons.mockResolvedValue([
-      { agencyId: 'LEI', name: 'Leeds (HMP)' },
-      { agencyId: 'BXI', name: 'Brixton (HMP)' },
+      { prisonId: 'LEI', prisonName: 'Leeds (HMP)' },
+      { prisonId: 'BXI', prisonName: 'Brixton (HMP)' },
     ])
     prisonerPropertyService.removeContainer.mockResolvedValue(container({}))
 
@@ -3889,8 +3889,8 @@ describe('Remove container journey - steps', () => {
       }),
     ])
     prisonerPropertyService.getActivePrisons.mockResolvedValue([
-      { agencyId: 'MDI', name: 'Moorland (HMP & YOI)' },
-      { agencyId: 'LEI', name: 'Leeds (HMP)' },
+      { prisonId: 'MDI', prisonName: 'Moorland (HMP & YOI)' },
+      { prisonId: 'LEI', prisonName: 'Leeds (HMP)' },
     ])
     prisonerPropertyService.removeContainer.mockResolvedValue(container({}))
 
@@ -3954,7 +3954,7 @@ describe('Remove container journey - steps', () => {
       prisonerPropertyService.getPropertyForPrisoner.mockResolvedValue([
         container({ prisonerMovementStatus, prisonerCurrentPrisonId }),
       ])
-      prisonerPropertyService.getActivePrisons.mockResolvedValue([{ agencyId: 'LEI', name: 'Leeds (HMP)' }])
+      prisonerPropertyService.getActivePrisons.mockResolvedValue([{ prisonId: 'LEI', prisonName: 'Leeds (HMP)' }])
 
       const agent = request.agent(manageApp())
       await agent.get('/prisoner/A1234BC/remove-container/c1')

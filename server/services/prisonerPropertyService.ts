@@ -1,6 +1,6 @@
 import PrisonerPropertyApiClient from '../data/prisonerPropertyApiClient'
 import type {
-  Agency,
+  Prison,
   AgencyStatus,
   LegacyCleanupJob,
   LegacyCleanupPreview,
@@ -86,7 +86,7 @@ export default class PrisonerPropertyService {
     return this.prisonerPropertyApiClient.receiveContainer(id, body, username)
   }
 
-  getActivePrisons(username: string): Promise<Agency[]> {
+  getActivePrisons(username: string): Promise<Prison[]> {
     return this.prisonerPropertyApiClient.getActivePrisons(username)
   }
 

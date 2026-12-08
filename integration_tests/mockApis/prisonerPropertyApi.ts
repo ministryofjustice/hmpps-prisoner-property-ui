@@ -1,7 +1,7 @@
 import type { SuperAgentRequest } from 'superagent'
 import { stubFor, stubPing } from './wiremock'
 import type {
-  Agency,
+  Prison,
   AgencyStatus,
   LegacyCleanupJob,
   LegacyCleanupPreview,
@@ -293,7 +293,7 @@ export default {
     }),
 
   stubGetActivePrisons: (
-    { agencies = [] as Agency[], priority = undefined as number | undefined } = {},
+    { prisons = [] as Prison[], priority = undefined as number | undefined } = {},
     httpStatus = 200,
   ): SuperAgentRequest =>
     stubFor({
@@ -305,7 +305,7 @@ export default {
       response: {
         status: httpStatus,
         headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-        jsonBody: agencies,
+        jsonBody: prisons,
       },
     }),
 

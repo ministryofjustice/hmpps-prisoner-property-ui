@@ -3,7 +3,7 @@ import type { AuthenticationClient } from '@ministryofjustice/hmpps-auth-clients
 import config from '../config'
 import logger from '../../logger'
 import type {
-  Agency,
+  Prison,
   AgencyStatus,
   LegacyCleanupJob,
   LegacyCleanupPreview,
@@ -195,8 +195,8 @@ export default class PrisonerPropertyApiClient extends RestClient {
    * List active prisons in API-provided order using a system token for the signed-in user.
    * The system client must hold ROLE_PRISONER_PROPERTY__RO.
    */
-  getActivePrisons(username: string): Promise<Agency[]> {
-    return this.get<Agency[]>({ path: '/active-prisons' }, asSystem(username))
+  getActivePrisons(username: string): Promise<Prison[]> {
+    return this.get<Prison[]>({ path: '/active-prisons' }, asSystem(username))
   }
 
   /**

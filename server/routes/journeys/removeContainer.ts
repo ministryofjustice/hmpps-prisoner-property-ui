@@ -5,7 +5,7 @@ import type { Services } from '../../services'
 import { movementEstablishmentLabel, statusTag } from '../../utils/propertyList'
 import { isRemoveReason, removalDateLabel, REMOVE_REASONS, removeResultStatus } from '../../utils/removeContainer'
 import requireManageRole from '../../middleware/requireManageRole'
-import type { Agency, PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
+import type { Prison, PrisonerPropertyContainer } from '../../data/prisonerPropertyApiTypes'
 import { type JourneyContext, loadRemovableContainer, resolveContext } from '../journeyHelpers'
 
 // ---- Remove a property container journey (gated on the manage role) ----
@@ -27,7 +27,7 @@ export default function removeContainerRoutes(
     options: {
       selected?: string
       receivingEstablishment?: string
-      establishments?: Agency[]
+      establishments?: Prison[]
       errorList?: { text: string; href: string }[]
       errorBanner?: string
     } = {},
@@ -48,18 +48,18 @@ export default function removeContainerRoutes(
       })),
       receivingEstablishment: options.receivingEstablishment,
       establishments: (options.establishments || []).map(est => ({
-        value: est.agencyId,
-        text: est.name,
-        selected: est.agencyId === options.receivingEstablishment,
+        value: est.prisonId,
+        text: est.prisonName,
+        selected: est.prisonId === options.receivingEstablishment,
       })),
       errorList: options.errorList ?? [],
       errorBanner: options.errorBanner,
       backUrl: removeBackUrl(ctx, origin),
     })
 
-  const getEstablishments = async (username: string, activeCaseloadId: string): Promise<Agency[]> => {
-    const agencies = await prisonerPropertyService.getActivePrisons(username)
-    return agencies.filter(agency => agency.agencyId !== activeCaseloadId)
+  const getEstablishments = async (username: string, activeCaseloadId: string): Promise<Prison[]> => {
+    const prisons = await prisonerPropertyService.getActivePrisons(username)
+    return prisons.filter(prison => prison.prisonId !== activeCaseloadId)
   }
 
   router.get(
@@ -142,9 +142,9 @@ export default function removeContainerRoutes(
 
         // Validate that the receiving prison is a valid, active establishment
         try {
-          const agencies = await prisonerPropertyService.getActivePrisons(username)
-          const validPrison = agencies.find(
-            a => a.agencyId === receivingEstablishment && a.agencyId !== ctx.activeCaseloadId,
+          const prisons = await prisonerPropertyService.getActivePrisons(username)
+          const validPrison = prisons.find(
+            prison => prison.prisonId === receivingEstablishment && prison.prisonId !== ctx.activeCaseloadId,
           )
           if (!validPrison) {
             const establishments = await getEstablishments(username, ctx.activeCaseloadId)
@@ -215,13 +215,13 @@ export default function removeContainerRoutes(
       )
       if (!container) return next(createError(404, 'Property container not found'))
 
-      const agencies = await prisonerPropertyService.getActivePrisons(username)
-      const receivingEstablishment = agencies.find(agency => agency.agencyId === journey.toPrisonId)
+      const prisons = await prisonerPropertyService.getActivePrisons(username)
+      const receivingEstablishment = prisons.find(prison => prison.prisonId === journey.toPrisonId)
       if (!receivingEstablishment) return next(createError(404, 'Receiving establishment not found'))
 
       return res.render('pages/removeContainer/interruption', {
         prisonerName: container.prisonerName,
-        receivingEstablishmentName: receivingEstablishment.name,
+        receivingEstablishmentName: receivingEstablishment.prisonName,
         continueUrl: `/prisoner/${ctx.prisonerNumber}/remove-container/${id}/check`,
         backUrl: `/prisoner/${ctx.prisonerNumber}/remove-container/${id}`,
       })
@@ -254,10 +254,10 @@ export default function removeContainerRoutes(
 
       let receivingEstablishmentName: string | null = null
       if (journey.outcome === 'TRANSFERRED' && journey.toPrisonId) {
-        const agencies = await prisonerPropertyService.getActivePrisons(username)
-        const agency = agencies.find(a => a.agencyId === journey.toPrisonId)
-        if (!agency) return next(createError(404, 'Receiving establishment not found'))
-        receivingEstablishmentName = agency.name
+        const prisons = await prisonerPropertyService.getActivePrisons(username)
+        const prison = prisons.find(p => p.prisonId === journey.toPrisonId)
+        if (!prison) return next(createError(404, 'Receiving establishment not found'))
+        receivingEstablishmentName = prison.prisonName
       }
 
       return res.render('pages/removeContainer/checkAnswers', {

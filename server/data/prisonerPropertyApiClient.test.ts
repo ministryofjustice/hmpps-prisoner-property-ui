@@ -163,8 +163,8 @@ describe('PrisonerPropertyApiClient', () => {
   describe('getActivePrisons', () => {
     it('gets active prisons using a system token for the user and preserves API order', async () => {
       const prisons = [
-        { agencyId: 'LEI', name: 'Leeds (HMP)' },
-        { agencyId: 'MDI', name: 'Moorland (HMP & YOI)' },
+        { prisonId: 'LEI', prisonName: 'Leeds (HMP)', active: true },
+        { prisonId: 'MDI', prisonName: 'Moorland (HMP & YOI)', active: true },
       ]
 
       nock(config.apis.prisonerPropertyApi.url)
