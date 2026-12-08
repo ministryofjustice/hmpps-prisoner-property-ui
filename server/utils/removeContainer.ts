@@ -1,4 +1,4 @@
-import type { ContainerStatus, PrisonerPropertyContainer, RemovalOutcome } from '../data/prisonerPropertyApiTypes'
+import type { ContainerStatus, RemovalOutcome } from '../data/prisonerPropertyApiTypes'
 import type { PropertyStatusTag } from './personProperty'
 import { containerStatusTag } from './statusTags'
 
@@ -48,21 +48,4 @@ export const removalDateLabel = (outcome: RemovalOutcome): string => {
     default:
       return 'Date removed'
   }
-}
-
-// Where a transfer sends the container: the prisoner's current establishment (from prisoner-search).
-// `needsInterruption` is true when prisoner-search does NOT confirm the prisoner has been received into
-// a settled, different establishment yet - the destination isn't reliable, so we warn before removing.
-export interface TransferTarget {
-  toPrisonId: string | null
-  toPrisonName: string | null
-  needsInterruption: boolean
-}
-
-export const resolveTransferTarget = (container: PrisonerPropertyContainer, viewedPrisonId: string): TransferTarget => {
-  const toPrisonId = container.prisonerCurrentPrisonId ?? null
-  const toPrisonName = container.prisonerCurrentPrisonName ?? null
-  const receivedElsewhere =
-    container.prisonerMovementStatus === 'IN_ESTABLISHMENT' && toPrisonId != null && toPrisonId !== viewedPrisonId
-  return { toPrisonId, toPrisonName, needsInterruption: !receivedElsewhere }
 }

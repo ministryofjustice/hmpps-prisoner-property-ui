@@ -4,6 +4,7 @@
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
@@ -52,12 +53,39 @@
   <form method="post" novalidate>
     <input type="hidden" name="_csrf" value="{{ csrfToken }}">
 
+    {% set establishmentItems = [{ value: "", text: "Select an establishment" }] %}
+    {% for establishment in establishments %}
+      {% set establishmentItems = (establishmentItems.push(establishment), establishmentItems) %}
+    {% endfor %}
+
+    {% set receivingEstablishmentHtml %}
+      {{ govukSelect({
+        id: "receivingEstablishment",
+        name: "receivingEstablishment",
+        label: { text: "Receiving establishment" },
+        hint: { text: "The establishment where the property container is being sent to" },
+        items: establishmentItems,
+        value: receivingEstablishment,
+        errorMessage: { text: errorList[0].text } if errorList.length and errorList[0].href == "#receivingEstablishment" else undefined,
+        attributes: { "data-qa": "receiving-prison-select" }
+      }) }}
+    {% endset %}
+
+    {% set reasonItems = [] %}
+    {% for reason in reasons %}
+      {% set item = { value: reason.value, text: reason.text, checked: reason.checked } %}
+      {% if reason.value == "TRANSFERRED" %}
+        {% set item = { value: reason.value, text: reason.text, checked: reason.checked, conditional: { html: receivingEstablishmentHtml } } %}
+      {% endif %}
+      {% set reasonItems = (reasonItems.push(item), reasonItems) %}
+    {% endfor %}
+
     {{ govukRadios({
       idPrefix: "outcome",
       name: "outcome",
       fieldset: { legend: { text: "Why are you removing this property container record?", classes: "govuk-fieldset__legend--m" } },
-      items: reasons,
-      errorMessage: { text: errorList[0].text } if errorList.length else undefined
+      items: reasonItems,
+      errorMessage: { text: errorList[0].text } if errorList.length and errorList[0].href == "#outcome" else undefined
     }) }}
 
     {{ govukButton({ text: "Save and continue", attributes: { "data-qa": "remove-container" } }) }}

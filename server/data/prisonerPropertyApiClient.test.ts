@@ -160,6 +160,23 @@ describe('PrisonerPropertyApiClient', () => {
     })
   })
 
+  describe('getActivePrisons', () => {
+    it('gets active prisons using a system token for the user and preserves API order', async () => {
+      const prisons = [
+        { prisonId: 'LEI', prisonName: 'Leeds (HMP)', active: true },
+        { prisonId: 'MDI', prisonName: 'Moorland (HMP & YOI)', active: true },
+      ]
+
+      nock(config.apis.prisonerPropertyApi.url)
+        .get('/active-prisons')
+        .matchHeader('authorization', 'Bearer test-system-token')
+        .reply(200, prisons)
+
+      await expect(prisonerPropertyApiClient.getActivePrisons('AUSER_GEN')).resolves.toEqual(prisons)
+      expect(mockAuthenticationClient.getToken).toHaveBeenCalledWith('AUSER_GEN')
+    })
+  })
+
   describe('getAllAgencies', () => {
     it('should GET all prisons with their active state using a system token for the user', async () => {
       const agencies = [

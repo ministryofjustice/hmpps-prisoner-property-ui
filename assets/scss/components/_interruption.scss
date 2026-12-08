@@ -42,6 +42,16 @@
     &:focus {
       @include govuk-focused-text;
     }
+
+    &:link,
+    &:visited {
+      color: govuk-colour('white');
+    }
+
+    &:link:hover,
+    &:visited:hover {
+      color: govuk-colour('blue');
+    }
   }
 
   &__return {
