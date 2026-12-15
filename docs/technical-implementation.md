@@ -246,19 +246,8 @@ otherwise. Redis is used for exactly two things: that token store, and the sessi
 
 Successful admin writes emit `EDIT_PRISON_ACTIVE_STATE`, `EDIT_PRISON_NOMIS_SCREEN`,
 `CREATE_PROPERTY_LOCATION`, `EDIT_PROPERTY_LOCATION` or `DELETE_PROPERTY_LOCATION` with the acting username,
-request correlation ID and the changed establishment or location and its new values. The subject is
-`NOT_APPLICABLE`; action names and subject type are pending confirmation by HMPPS Audit & Reporting.
-Audit failures are logged and do not reverse a successful write. Location names are user-entered and
-must not contain personal information. NOMIS screen changes involve two separate Prison API writes; if
-the second fails after the first succeeds, the UI does not emit a successful action event for the partial change.
-
-The property API at `37a086ba60e665be2d19027822e940c8b3b8c56a` records prison rollout changes in
-Application Insights and stores the latest updater, but does not keep a complete audit history there.
-NOMIS screen writes go directly to Prison API, not the property API. The property API proxies location writes
-to Locations Inside Prison, which publishes its own location events and audit/history records. However, the
-property API uses client credentials for that downstream call, without forwarding the acting username, so
-those records do not fully cover who made the UI change. The UI events provide that attribution; they are
-additional to the downstream location records.
+request correlation ID and the changed establishment or location and its new values. Audit failures are
+logged and do not reverse a successful write.
 
 ---
 
