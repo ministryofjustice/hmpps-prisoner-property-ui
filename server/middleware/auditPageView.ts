@@ -1,4 +1,4 @@
-import type { AuditService, SubjectType } from '@ministryofjustice/hmpps-audit-client'
+import type { AuditEvent, AuditService, SubjectType } from '@ministryofjustice/hmpps-audit-client'
 import type { Request, RequestHandler } from 'express'
 
 import logger from '../../logger'
@@ -82,18 +82,30 @@ function subjectOfRequest(req: Request): Subject {
   return { subjectType: 'NOT_APPLICABLE' }
 }
 
-function logPageView(auditService: AuditService, auditEvent: Express.Locals['auditEvent'], isAttempt = false): void {
-  if (!auditEvent) return
-  // auditing must not be able to break page rendering, so never throw
-  auditService
-    .logAuditEvent(
-      {
-        ...auditEvent,
-        action: isAttempt ? 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT' : 'VIEW_PRISONER_PROPERTY_PAGE_SUCCESS',
-      },
-      { throwOnError: false, logOnError: true },
-    )
-    .catch(error => {
-      logger.error(error, 'Failed to audit page view')
-    })
+async function logAuditEvent(
+  auditService: AuditService,
+  auditEvent: AuditEvent,
+  errorMessage = 'Failed to audit page view',
+): Promise<void> {
+  try {
+    await auditService.logAuditEvent(auditEvent, { throwOnError: false, logOnError: true })
+  } catch (error) {
+    logger.error(error, errorMessage)
+  }
+}
+
+async function logPageView(
+  auditService: AuditService,
+  event: Express.Locals['auditEvent'],
+  isAttempt = false,
+): Promise<void> {
+  if (!event) return
+  await logAuditEvent(auditService, {
+    ...event,
+    action: isAttempt ? 'VIEW_PRISONER_PROPERTY_PAGE_ATTEMPT' : 'VIEW_PRISONER_PROPERTY_PAGE_SUCCESS',
+  })
+}
+
+export async function logAdminWrite(auditService: AuditService, event: AuditEvent): Promise<void> {
+  await logAuditEvent(auditService, event, 'Failed to audit admin write')
 }

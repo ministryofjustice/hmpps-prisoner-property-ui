@@ -198,7 +198,7 @@ Thin by design — most are a pass-through to a data client. The exceptions earn
 | `prisonerService` | Prisoner detail and photo, plus the NOMIS splash-screen read/write logic for the property screens OIDMPCON and OIUPROPE, which are always warned/blocked together (idempotent add/update/remove of the caseload condition on each screen; state shown from OIDMPCON). |
 | `userService` | The signed-in user's active caseload — which scopes the whole app — and staff display-name lookups. **Caches names in memory for 1 hour.** |
 | `activeAgenciesService` | Is this prison live on DPS? **Read live, not cached** — see below. |
-| `auditService` | Records page views to HMPPS Audit over SQS. |
+| `auditService` | Records page views and write actions to HMPPS Audit over SQS. |
 
 `userService`'s name cache is process-local and deliberately so: names are cheap to rebuild and tolerate
 being an hour stale.
@@ -227,7 +227,7 @@ All extend `RestClient` from `@ministryofjustice/hmpps-rest-client` and are cons
 | `prisonerSearchApiClient` | Prisoner Search | Prisoner detail; name/number search scoped to one prison | `asSystem(username)` |
 | `prisonApiClient` | Prison API | Prisoner photo; NOMIS splash-screen management | `asSystem(username)` |
 | `manageUsersApiClient` | Manage Users | Active caseload; staff display names | `asUser(token)` for the caller's own caseload; `asSystem(username)` when looking up *another* user |
-| `hmppsAuditClient` | HMPPS Audit | Page-view audit events | AWS SQS, not JWT |
+| `hmppsAuditClient` | HMPPS Audit | Page-view and write audit events | AWS SQS, not JWT |
 
 ### The two-token model
 
@@ -241,6 +241,24 @@ This trips people up, so it's worth being precise:
 
 Service tokens are cached by the shared `AuthenticationClient` — in Redis when `REDIS_ENABLED`, in memory
 otherwise. Redis is used for exactly two things: that token store, and the session store.
+
+### Admin write audit coverage
+
+Successful admin writes emit `EDIT_PRISON_ACTIVE_STATE`, `EDIT_PRISON_NOMIS_SCREEN`,
+`CREATE_PROPERTY_LOCATION`, `EDIT_PROPERTY_LOCATION` or `DELETE_PROPERTY_LOCATION` with the acting username,
+request correlation ID and the changed establishment or location and its new values. The subject is
+`NOT_APPLICABLE`; action names and subject type are pending confirmation by HMPPS Audit & Reporting.
+Audit failures are logged and do not reverse a successful write. Location names are user-entered and
+must not contain personal information. NOMIS screen changes involve two separate Prison API writes; if
+the second fails after the first succeeds, the UI does not emit a successful action event for the partial change.
+
+The property API at `37a086ba60e665be2d19027822e940c8b3b8c56a` records prison rollout changes in
+Application Insights and stores the latest updater, but does not keep a complete audit history there.
+NOMIS screen writes go directly to Prison API, not the property API. The property API proxies location writes
+to Locations Inside Prison, which publishes its own location events and audit/history records. However, the
+property API uses client credentials for that downstream call, without forwarding the acting username, so
+those records do not fully cover who made the UI change. The UI events provide that attribution; they are
+additional to the downstream location records.
 
 ---
 

@@ -3,7 +3,8 @@ import request from 'supertest'
 
 import { AuditService } from '@ministryofjustice/hmpps-audit-client'
 
-import auditPageView from './auditPageView'
+import auditPageView, { logAdminWrite } from './auditPageView'
+import logger from '../../logger'
 
 jest.mock('@ministryofjustice/hmpps-audit-client')
 
@@ -20,7 +21,8 @@ const renderedHtml = '<html lang="en">page</html>'
 function appWithAuditing({
   username = 'user1',
   renderFails = false,
-}: { username?: string | null; renderFails?: boolean } = {}): express.Express {
+  clearAuditEvent = false,
+}: { username?: string | null; renderFails?: boolean; clearAuditEvent?: boolean } = {}): express.Express {
   const app = express()
 
   app.use((req, res, next) => {
@@ -40,6 +42,13 @@ function appWithAuditing({
   })
 
   app.get('*any', auditPageView(auditService))
+
+  if (clearAuditEvent) {
+    app.use((_req, res, next) => {
+      res.locals.auditEvent = undefined
+      next()
+    })
+  }
 
   app.get('/', (req, res) => res.render('pages/establishmentList'))
   app.get('/prisoner/:prisonerNumber', (req, res) => res.render('pages/prisonerProperty'))
@@ -138,15 +147,55 @@ describe('auditPageView', () => {
     expect(auditService.logAuditEvent).not.toHaveBeenCalled()
   })
 
+  it('does not send an incomplete event if the page audit context is missing', async () => {
+    await request(appWithAuditing({ clearAuditEvent: true }))
+      .get('/prisoner/A1234BC')
+      .expect(200)
+
+    expect(auditService.logAuditEvent).not.toHaveBeenCalled()
+  })
+
   it('still serves the page when auditing fails', async () => {
+    const logError = jest.spyOn(logger, 'error').mockImplementation()
     auditService.logAuditEvent.mockRejectedValue(new Error('SQS is down'))
 
     await request(appWithAuditing()).get('/prisoner/A1234BC').expect(200).expect(renderedHtml)
+
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), 'Failed to audit page view')
+    logError.mockRestore()
+  })
+
+  it('does not wait for audit sends before serving the page', async () => {
+    auditService.logAuditEvent.mockReturnValue(new Promise<void>(() => {}))
+
+    await request(appWithAuditing()).get('/prisoner/A1234BC').expect(200).expect(renderedHtml)
+
+    expect(auditService.logAuditEvent).toHaveBeenCalledTimes(2)
   })
 
   it('passes render errors to the error handler rather than swallowing them', async () => {
     await request(appWithAuditing({ renderFails: true }))
       .get('/prisoner/A1234BC')
       .expect(500)
+  })
+})
+
+describe('logAdminWrite', () => {
+  it('logs a synchronous audit failure without rejecting', async () => {
+    const error = new Error('Audit unavailable')
+    const logError = jest.spyOn(logger, 'error').mockImplementation()
+    auditService.logAuditEvent.mockImplementation(() => {
+      throw error
+    })
+
+    await expect(
+      logAdminWrite(auditService, {
+        action: 'EDIT_PRISON_ACTIVE_STATE',
+        who: 'user1',
+        subjectType: 'NOT_APPLICABLE',
+      }),
+    ).resolves.toBeUndefined()
+    expect(logError).toHaveBeenCalledWith(error, 'Failed to audit admin write')
+    logError.mockRestore()
   })
 })

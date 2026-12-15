@@ -18,6 +18,7 @@ import type {
 import type { Prisoner } from '../data/prisonerSearchApiTypes'
 import { NomisScreenNotSetUpError } from '../utils/nomisSplash'
 import config from '../config'
+import logger from '../../logger'
 
 jest.mock('@ministryofjustice/hmpps-audit-client')
 jest.mock('../services/prisonerPropertyService')
@@ -5069,6 +5070,19 @@ describe('Admin - manage enabled prisons', () => {
       .expect('location', '/admin/prisons?q=moor')
       .expect(() => {
         expect(prisonerPropertyService.setAgencyActive).toHaveBeenCalledWith('MDI', false, 'user1')
+        expect(auditService.logAuditEvent).toHaveBeenCalledWith(
+          {
+            action: 'EDIT_PRISON_ACTIVE_STATE',
+            who: 'user1',
+            correlationId: expect.any(String),
+            subjectType: 'NOT_APPLICABLE',
+            details: { agencyId: 'MDI', active: false },
+          },
+          { throwOnError: false, logOnError: true },
+        )
+        expect(prisonerPropertyService.setAgencyActive.mock.invocationCallOrder[0]).toBeLessThan(
+          auditService.logAuditEvent.mock.invocationCallOrder[0],
+        )
         expect(flashProvider).toHaveBeenCalledWith('success', 'Property is now switched off for Moorland (HMP & YOI).')
       })
   })
@@ -5081,6 +5095,14 @@ describe('Admin - manage enabled prisons', () => {
       .expect(() => {
         expect(prisonerPropertyService.setAgencyActive).not.toHaveBeenCalled()
       })
+  })
+
+  it('does not audit a failed prison toggle', async () => {
+    prisonerPropertyService.setAgencyActive.mockRejectedValue({ responseStatus: 500 })
+
+    await request(adminApp()).post('/admin/prisons/MDI').send({ active: 'true' }).expect(500)
+
+    expect(auditService.logAuditEvent).not.toHaveBeenCalled()
   })
 
   it('shows each prison NOMIS property-screen state with the moves it can make', async () => {
@@ -5132,6 +5154,19 @@ describe('Admin - manage enabled prisons', () => {
       .expect('location', '/admin/prisons?q=moor')
       .expect(() => {
         expect(prisonerService.setNomisScreenState).toHaveBeenCalledWith('MDI', 'BLOCKED', 'user1')
+        expect(auditService.logAuditEvent).toHaveBeenCalledWith(
+          {
+            action: 'EDIT_PRISON_NOMIS_SCREEN',
+            who: 'user1',
+            correlationId: expect.any(String),
+            subjectType: 'NOT_APPLICABLE',
+            details: { agencyId: 'MDI', state: 'BLOCKED' },
+          },
+          { throwOnError: false, logOnError: true },
+        )
+        expect(prisonerService.setNomisScreenState.mock.invocationCallOrder[0]).toBeLessThan(
+          auditService.logAuditEvent.mock.invocationCallOrder[0],
+        )
         expect(flashProvider).toHaveBeenCalledWith(
           'success',
           'NOMIS property access is now blocked for Moorland (HMP & YOI).',
@@ -5146,6 +5181,7 @@ describe('Admin - manage enabled prisons', () => {
       .expect(302)
       .expect(() => {
         expect(prisonerService.setNomisScreenState).not.toHaveBeenCalled()
+        expect(auditService.logAuditEvent).not.toHaveBeenCalled()
         expect(flashProvider).toHaveBeenCalledWith('error', 'Select a valid NOMIS property screen state.')
       })
   })
@@ -5158,6 +5194,7 @@ describe('Admin - manage enabled prisons', () => {
       .send({ state: 'WARNING', name: 'Moorland (HMP & YOI)' })
       .expect(302)
       .expect(() => {
+        expect(auditService.logAuditEvent).not.toHaveBeenCalled()
         expect(flashProvider).toHaveBeenCalledWith(
           'error',
           'The NOMIS OIUPROPE splash screen has not been set up yet. Create it before changing prison access.',
@@ -5617,6 +5654,19 @@ describe('Admin - manage storage locations', () => {
           { localName: 'Reception Store', capacity: 10 },
           'user1',
         )
+        expect(auditService.logAuditEvent).toHaveBeenCalledWith(
+          {
+            action: 'CREATE_PROPERTY_LOCATION',
+            who: 'user1',
+            correlationId: expect.any(String),
+            subjectType: 'NOT_APPLICABLE',
+            details: { prisonId: 'MDI', locationId: 'loc-1', name: 'Reception Store', capacity: 10 },
+          },
+          { throwOnError: false, logOnError: true },
+        )
+        expect(prisonerPropertyService.createPropertyLocation.mock.invocationCallOrder[0]).toBeLessThan(
+          auditService.logAuditEvent.mock.invocationCallOrder[0],
+        )
         expect(flashProvider).toHaveBeenCalledWith('success', expect.stringContaining('added'))
       })
   })
@@ -5631,24 +5681,42 @@ describe('Admin - manage storage locations', () => {
       .expect(400)
       .expect(res => {
         expect(res.text).toContain('A storage location with this name already exists')
+        expect(auditService.logAuditEvent).not.toHaveBeenCalled()
       })
   })
 
   it('updates a storage location and redirects', async () => {
     withActiveCaseload()
     prisonerPropertyService.getPropertyLocations.mockResolvedValue(locations)
-    prisonerPropertyService.updatePropertyLocation.mockResolvedValue(locations[0])
+    prisonerPropertyService.updatePropertyLocation.mockResolvedValue({
+      ...locations[0],
+      name: 'New Store',
+      capacity: 25,
+    })
 
     return request(locationAdminApp())
       .post('/admin/locations/loc-1/edit')
-      .send({ localName: 'Reception Store', capacity: '25' })
+      .send({ localName: 'New Store', capacity: '25' })
       .expect(302)
       .expect('location', '/admin/locations')
       .expect(() => {
         expect(prisonerPropertyService.updatePropertyLocation).toHaveBeenCalledWith(
           'loc-1',
-          { localName: 'Reception Store', capacity: 25 },
+          { localName: 'New Store', capacity: 25 },
           'user1',
+        )
+        expect(auditService.logAuditEvent).toHaveBeenCalledWith(
+          {
+            action: 'EDIT_PROPERTY_LOCATION',
+            who: 'user1',
+            correlationId: expect.any(String),
+            subjectType: 'NOT_APPLICABLE',
+            details: { prisonId: 'MDI', locationId: 'loc-1', name: 'New Store', capacity: 25 },
+          },
+          { throwOnError: false, logOnError: true },
+        )
+        expect(prisonerPropertyService.updatePropertyLocation.mock.invocationCallOrder[0]).toBeLessThan(
+          auditService.logAuditEvent.mock.invocationCallOrder[0],
         )
       })
   })
@@ -5665,6 +5733,7 @@ describe('Admin - manage storage locations', () => {
       .expect(res => {
         expect(res.text).toContain('Capacity cannot be less than the 3 containers currently stored here')
         expect(prisonerPropertyService.updatePropertyLocation).not.toHaveBeenCalled()
+        expect(auditService.logAuditEvent).not.toHaveBeenCalled()
       })
   })
 
@@ -5779,6 +5848,19 @@ describe('Admin - manage storage locations', () => {
       .expect('location', '/admin/locations')
       .expect(() => {
         expect(prisonerPropertyService.removePropertyLocation).toHaveBeenCalledWith('loc-1', 'user1')
+        expect(auditService.logAuditEvent).toHaveBeenCalledWith(
+          {
+            action: 'DELETE_PROPERTY_LOCATION',
+            who: 'user1',
+            correlationId: expect.any(String),
+            subjectType: 'NOT_APPLICABLE',
+            details: { prisonId: 'MDI', locationId: 'loc-1', name: 'Reception Store', propertyStorage: false },
+          },
+          { throwOnError: false, logOnError: true },
+        )
+        expect(prisonerPropertyService.removePropertyLocation.mock.invocationCallOrder[0]).toBeLessThan(
+          auditService.logAuditEvent.mock.invocationCallOrder[0],
+        )
         expect(flashProvider).toHaveBeenCalledWith('success', 'Storage location removed.')
       })
   })
@@ -5793,6 +5875,7 @@ describe('Admin - manage storage locations', () => {
       .expect(302)
       .expect('location', '/admin/locations')
       .expect(() => {
+        expect(auditService.logAuditEvent).not.toHaveBeenCalled()
         expect(flashProvider).toHaveBeenCalledWith('error', expect.stringContaining('cannot be removed'))
       })
   })
@@ -5810,6 +5893,66 @@ describe('Admin - manage storage locations', () => {
         expect(prisonerPropertyService.removePropertyLocation).not.toHaveBeenCalled()
         expect(flashProvider).toHaveBeenCalledWith('error', 'That storage location could not be found.')
       })
+  })
+
+  it.each([
+    {
+      path: '/admin/prisons/MDI',
+      body: { active: 'true' },
+      action: 'EDIT_PRISON_ACTIVE_STATE',
+      redirect: '/admin/prisons',
+      success: 'Property is now switched on for MDI.',
+    },
+    {
+      path: '/admin/prisons/MDI/nomis-screen',
+      body: { state: 'WARNING' },
+      action: 'EDIT_PRISON_NOMIS_SCREEN',
+      redirect: '/admin/prisons',
+      success: 'A NOMIS property closure warning is now showing for MDI.',
+    },
+    {
+      path: '/admin/locations/add',
+      body: { localName: 'Reception Store', capacity: '10' },
+      action: 'CREATE_PROPERTY_LOCATION',
+      redirect: '/admin/locations',
+      success: 'Storage location “Reception Store” added.',
+    },
+    {
+      path: '/admin/locations/loc-1/edit',
+      body: { localName: 'Reception Store', capacity: '10' },
+      action: 'EDIT_PROPERTY_LOCATION',
+      redirect: '/admin/locations',
+      success: 'Storage location “Reception Store” updated.',
+    },
+    {
+      path: '/admin/locations/loc-1/remove',
+      body: {},
+      action: 'DELETE_PROPERTY_LOCATION',
+      redirect: '/admin/locations',
+      success: 'Storage location removed.',
+    },
+  ])('keeps the successful response if audit fails for $action', async ({ path, body, action, redirect, success }) => {
+    withActiveCaseload()
+    prisonerPropertyService.getPropertyLocations.mockResolvedValue(locations)
+    prisonerPropertyService.createPropertyLocation.mockResolvedValue(locations[0])
+    prisonerPropertyService.updatePropertyLocation.mockResolvedValue(locations[0])
+    prisonerPropertyService.removePropertyLocation.mockResolvedValue(locations[0])
+    auditService.logAuditEvent.mockRejectedValue(new Error('Audit unavailable'))
+    const logError = jest.spyOn(logger, 'error').mockImplementation()
+
+    await request(path.startsWith('/admin/prisons') ? adminApp() : locationAdminApp())
+      .post(path)
+      .send(body)
+      .expect(302)
+      .expect('location', redirect)
+
+    expect(auditService.logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action }), {
+      throwOnError: false,
+      logOnError: true,
+    })
+    expect(flashProvider).toHaveBeenCalledWith('success', success)
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), 'Failed to audit admin write')
+    logError.mockRestore()
   })
 
   it('shows a manage-property-locations button on the main page for a location admin', async () => {
