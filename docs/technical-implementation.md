@@ -198,7 +198,7 @@ Thin by design — most are a pass-through to a data client. The exceptions earn
 | `prisonerService` | Prisoner detail and photo, plus the NOMIS splash-screen read/write logic for the property screens OIDMPCON and OIUPROPE, which are always warned/blocked together (idempotent add/update/remove of the caseload condition on each screen; state shown from OIDMPCON). |
 | `userService` | The signed-in user's active caseload — which scopes the whole app — and staff display-name lookups. **Caches names in memory for 1 hour.** |
 | `activeAgenciesService` | Is this prison live on DPS? **Read live, not cached** — see below. |
-| `auditService` | Records page views to HMPPS Audit over SQS. |
+| `auditService` | Records page views and write actions to HMPPS Audit over SQS. |
 
 `userService`'s name cache is process-local and deliberately so: names are cheap to rebuild and tolerate
 being an hour stale.
@@ -227,7 +227,7 @@ All extend `RestClient` from `@ministryofjustice/hmpps-rest-client` and are cons
 | `prisonerSearchApiClient` | Prisoner Search | Prisoner detail; name/number search scoped to one prison | `asSystem(username)` |
 | `prisonApiClient` | Prison API | Prisoner photo; NOMIS splash-screen management | `asSystem(username)` |
 | `manageUsersApiClient` | Manage Users | Active caseload; staff display names | `asUser(token)` for the caller's own caseload; `asSystem(username)` when looking up *another* user |
-| `hmppsAuditClient` | HMPPS Audit | Page-view audit events | AWS SQS, not JWT |
+| `hmppsAuditClient` | HMPPS Audit | Page-view and write audit events | AWS SQS, not JWT |
 
 ### The two-token model
 
@@ -241,6 +241,13 @@ This trips people up, so it's worth being precise:
 
 Service tokens are cached by the shared `AuthenticationClient` — in Redis when `REDIS_ENABLED`, in memory
 otherwise. Redis is used for exactly two things: that token store, and the session store.
+
+### Admin write audit coverage
+
+Successful admin writes emit `EDIT_PRISON_ACTIVE_STATE`, `EDIT_PRISON_NOMIS_SCREEN`,
+`CREATE_PROPERTY_LOCATION`, `EDIT_PROPERTY_LOCATION` or `DELETE_PROPERTY_LOCATION` with the acting username,
+request correlation ID and the changed establishment or location and its new values. Audit failures are
+logged and do not reverse a successful write.
 
 ---
 

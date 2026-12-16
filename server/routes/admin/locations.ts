@@ -3,6 +3,7 @@ import { Router, type RequestHandler } from 'express'
 import type { Services } from '../../services'
 import requireLocationAdminRole from '../../middleware/requireLocationAdminRole'
 import { isSafeLocationReturnTo } from '../journeyHelpers'
+import { logAdminWrite } from '../../middleware/auditPageView'
 
 /**
  * On the storage-location management routes, remember where a user came from so they can be offered a way
@@ -60,7 +61,7 @@ function validatePropertyLocationForm(
   return errors
 }
 
-export default function adminLocationsRoutes({ prisonerPropertyService, userService }: Services): Router {
+export default function adminLocationsRoutes({ auditService, prisonerPropertyService, userService }: Services): Router {
   const router = Router()
 
   // Property storage location management: add, rename, re-capacity and remove the locations the user's
@@ -95,11 +96,23 @@ export default function adminLocationsRoutes({ prisonerPropertyService, userServ
     }
 
     try {
-      await prisonerPropertyService.createPropertyLocation(
+      const location = await prisonerPropertyService.createPropertyLocation(
         activeCaseloadId,
         { localName: values.localName, capacity: Number(values.capacity) },
         username,
       )
+      await logAdminWrite(auditService, {
+        action: 'CREATE_PROPERTY_LOCATION',
+        who: username,
+        correlationId: req.id,
+        subjectType: 'NOT_APPLICABLE',
+        details: {
+          prisonId: activeCaseloadId,
+          locationId: location.id,
+          name: location.name,
+          capacity: location.capacity,
+        },
+      })
       req.flash('success', `Storage location “${values.localName}” added.`)
       return res.redirect('/admin/locations')
     } catch (error) {
@@ -164,11 +177,23 @@ export default function adminLocationsRoutes({ prisonerPropertyService, userServ
       }
 
       try {
-        await prisonerPropertyService.updatePropertyLocation(
+        const updated = await prisonerPropertyService.updatePropertyLocation(
           id,
           { localName: values.localName, capacity: Number(values.capacity) },
           username,
         )
+        await logAdminWrite(auditService, {
+          action: 'EDIT_PROPERTY_LOCATION',
+          who: username,
+          correlationId: req.id,
+          subjectType: 'NOT_APPLICABLE',
+          details: {
+            prisonId: activeCaseloadId,
+            locationId: updated.id,
+            name: updated.name,
+            capacity: updated.capacity,
+          },
+        })
         req.flash('success', `Storage location “${values.localName}” updated.`)
         return res.redirect('/admin/locations')
       } catch (error) {
@@ -233,7 +258,14 @@ export default function adminLocationsRoutes({ prisonerPropertyService, userServ
       }
 
       try {
-        await prisonerPropertyService.removePropertyLocation(id, username)
+        const removed = await prisonerPropertyService.removePropertyLocation(id, username)
+        await logAdminWrite(auditService, {
+          action: 'DELETE_PROPERTY_LOCATION',
+          who: username,
+          correlationId: req.id,
+          subjectType: 'NOT_APPLICABLE',
+          details: { prisonId: activeCaseloadId, locationId: removed.id, name: removed.name, propertyStorage: false },
+        })
         req.flash('success', 'Storage location removed.')
       } catch (error) {
         const status = (error as { responseStatus?: number }).responseStatus

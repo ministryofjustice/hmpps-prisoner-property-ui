@@ -2,6 +2,7 @@ import { Router } from 'express'
 
 import type { Services } from '../../services'
 import requireAdminRole from '../../middleware/requireAdminRole'
+import { logAdminWrite } from '../../middleware/auditPageView'
 import {
   isNomisScreenState,
   NOMIS_PROPERTY_MODULES_TEXT,
@@ -9,7 +10,11 @@ import {
   nomisStateSuccessMessage,
 } from '../../utils/nomisSplash'
 
-export default function adminPrisonsRoutes({ prisonerPropertyService, prisonerService }: Services): Router {
+export default function adminPrisonsRoutes({
+  auditService,
+  prisonerPropertyService,
+  prisonerService,
+}: Services): Router {
   const router = Router()
 
   // Admin console: switch the property service on/off per prison. Not caseload-scoped - it is a
@@ -56,6 +61,13 @@ export default function adminPrisonsRoutes({ prisonerPropertyService, prisonerSe
     // No cache to clear: ActiveAgenciesService reads the active set live, so every pod picks the toggle
     // up on its next request rather than only the one that served this POST.
     await prisonerPropertyService.setAgencyActive(agencyId, active, username)
+    await logAdminWrite(auditService, {
+      action: 'EDIT_PRISON_ACTIVE_STATE',
+      who: username,
+      correlationId: req.id,
+      subjectType: 'NOT_APPLICABLE',
+      details: { agencyId, active },
+    })
     req.flash('success', `Property is now switched ${active ? 'on' : 'off'} for ${name}.`)
 
     const params = new URLSearchParams()
@@ -77,6 +89,13 @@ export default function adminPrisonsRoutes({ prisonerPropertyService, prisonerSe
     } else {
       try {
         await prisonerService.setNomisScreenState(agencyId, state, username)
+        await logAdminWrite(auditService, {
+          action: 'EDIT_PRISON_NOMIS_SCREEN',
+          who: username,
+          correlationId: req.id,
+          subjectType: 'NOT_APPLICABLE',
+          details: { agencyId, state },
+        })
         req.flash('success', nomisStateSuccessMessage(name, state))
       } catch (error) {
         if (error instanceof NomisScreenNotSetUpError) {
