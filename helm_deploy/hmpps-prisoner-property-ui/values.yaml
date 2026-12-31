@@ -16,6 +16,33 @@ generic-service:
     enabled: true
     host: app-hostname.local # override per environment
     tlsSecretName: hmpps-prisoner-property-ui-cert
+    # Setting a snippet replaces the default one in the chart.
+    # nginx wraps the snippet in single quotes, so it must not contain an apostrophe, even in a comment.
+    modsecurity_enabled: true
+    modsecurity_snippet: |
+      # Blocks requests that match a rule
+      SecRuleEngine On
+      # The github_team tag controls who can read these logs in OpenSearch
+      SecDefaultAction "phase:1,pass,log,tag:github_team=map-developers-devs,tag:namespace={{ .Release.Namespace }}"
+      SecDefaultAction "phase:2,pass,log,tag:github_team=map-developers-devs,tag:namespace={{ .Release.Namespace }}"
+      SecDefaultAction "phase:3,pass,log,tag:github_team=map-developers-devs,tag:namespace={{ .Release.Namespace }}"
+      SecDefaultAction "phase:4,pass,log,tag:github_team=map-developers-devs,tag:namespace={{ .Release.Namespace }}"
+      # Leave full request and response bodies out of the audit log. The text that matched a rule is still logged
+      SecAuditLogParts AFHKZ
+      # Use 406 for blocked requests, so that they can be told apart from application errors
+      SecRuleUpdateActionById 949110 "t:none,deny,status:406,logdata:%{SERVER_NAME}"
+      SecRuleUpdateActionById 959100 "t:none,deny,status:406,logdata:%{SERVER_NAME}"
+      # Seal numbers such as "1234--SH" and location names such as "Drop off; sort later" look like commands to these
+      # rules. All other rules still apply to these fields. The rules check ARGS, so ARGS_GET or ARGS_POST has no effect
+      # here. The q field searches for seal numbers, and the query field searches for location names.
+      # The language-shell tag covers the system command rules. This service never runs system commands
+      SecRuleUpdateTargetByTag "language-shell" "!ARGS:sealNumber|!ARGS:/^containers\[[0-9]+\]\[[a-zA-Z]*ealNumber\]$/|!ARGS:q"
+      SecRuleUpdateTargetByTag "language-shell" "!ARGS:localName|!ARGS:locationName|!ARGS:query"
+      SecRuleUpdateTargetById 942360 "!ARGS:sealNumber|!ARGS:/^containers\[[0-9]+\]\[[a-zA-Z]*ealNumber\]$/|!ARGS:q"
+      # The sign-in values and session cookie are random text, which matches these three rules by chance now and then
+      SecRuleUpdateTargetById 942100 "!ARGS:sealNumber|!ARGS:/^containers\[[0-9]+\]\[[a-zA-Z]*ealNumber\]$/|!ARGS:q|!ARGS:code|!ARGS:state|!REQUEST_COOKIES:hmpps-prisoner-property-ui.session"
+      SecRuleUpdateTargetById 930120 "!REQUEST_COOKIES:hmpps-prisoner-property-ui.session"
+      SecRuleUpdateTargetById 933150 "!ARGS:code|!ARGS:state|!REQUEST_COOKIES:hmpps-prisoner-property-ui.session"
 
   livenessProbe:
     httpGet:
